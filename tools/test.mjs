@@ -939,3 +939,105 @@ test('summarise and niceBounds tolerate an empty series', () => {
   assert.equal(summarise([]), null);
   assert.deepEqual(niceBounds([]), { min: 0, max: 1 });
 });
+
+/* --- Light sessions (2.0) ----------------------------------------------- */
+
+test('a light partial session does not become the next baseline', async () => {
+  const { recommend, isLightSession } = await import('../js/engine/progression.js');
+  const rdl = { id: 'rdl', name: 'RDL', equipment: 'barbell', loadType: 'total', loadEntry: 'plates',
+    category: 'compound', sets: 4, reps: { min: 6, max: 8, label: '6-8' },
+    progression: { mode: 'weight', increment: { min: 2.5, max: 2.5 } } };
+  const set = (w, r) => ({ weightKg: w, reps: r, completed: true, kind: 'working' });
+  const history = [
+    // newest first: two light sets in a planned deload week, confirmed "normal"
+    { date: '2026-12-17', isDeload: false, plannedDeload: true, incomplete: true, sets: [set(52.5, 6), set(52.5, 6)] },
+    { date: '2026-12-10', isDeload: false, sets: [set(80, 7), set(80, 7), set(80, 7), set(80, 7)] },
+  ];
+  assert.equal(isLightSession(history[0], history.slice(1), 4), true);
+  const plan = recommend(rdl, history, { setCount: 4 });
+  assert.equal(plan.weightKg, 80, 'built on the last real session, not the light one');
+});
+
+test('a deliberate full-volume reset is still respected', async () => {
+  const { recommend } = await import('../js/engine/progression.js');
+  const ex = { id: 'x', name: 'X', equipment: 'barbell', loadType: 'total', loadEntry: 'plates',
+    category: 'compound', sets: 3, reps: { min: 8, max: 10, label: '8-10' },
+    progression: { mode: 'weight', increment: { min: 2.5, max: 2.5 } } };
+  const set = (w, r) => ({ weightKg: w, reps: r, completed: true, kind: 'working' });
+  const history = [
+    { date: '2026-12-17', isDeload: false, sets: [set(60, 8), set(60, 8), set(60, 8)] },
+    { date: '2026-12-10', isDeload: false, sets: [set(80, 8), set(80, 8), set(80, 8)] },
+  ];
+  assert.equal(recommend(ex, history, { setCount: 3 }).weightKg, 60);
+});
+
+/* --- 2.0 KPIs ------------------------------------------------------------ */
+
+const kpis = await import('../js/engine/kpis.js');
+const kset = (weightKg, reps) => ({ weightKg, reps, completed: true });
+const kEx = {
+  bench: { id: 'bench', name: 'Bench', primaryMuscles: ['Chest'], secondaryMuscles: ['Triceps', 'Front Delts'] },
+  row: { id: 'row', name: 'Row', primaryMuscles: ['Lats'], secondaryMuscles: ['Biceps'] },
+};
+const kResolve = (id) => kEx[id] ?? null;
+
+test('hard sets credit primary muscles 1 and secondary ½, per week', () => {
+  const sessions = [
+    { date: '2026-12-20', entries: [{ exerciseId: 'bench', sets: [kset(60, 8), kset(60, 8), kset(60, 8), { weightKg: 60, reps: 0, completed: false }] }] },
+    { date: '2026-12-13', entries: [{ exerciseId: 'bench', sets: [kset(60, 8), kset(60, 8), kset(60, 8)] }] },
+  ];
+  const rows = kpis.hardSets(sessions, kResolve, { endKey: '2026-12-26', days: 14 });
+  const chest = rows.find((r) => r.id === 'chest');
+  const triceps = rows.find((r) => r.id === 'triceps');
+  assert.equal(chest.perWeek, 3);       // 6 completed sets over 2 weeks
+  assert.equal(triceps.perWeek, 1.5);   // half credit
+  assert.equal(chest.zone, 'low');
+});
+
+test('a swapped movement credits its own muscles, not the slot\'s', () => {
+  const sessions = [{ date: '2026-12-20', entries: [{ exerciseId: 'bench', substitution: { performedId: 'row' }, sets: [kset(50, 10), kset(50, 10)] }] }];
+  const rows = kpis.hardSets(sessions, kResolve, { endKey: '2026-12-26', days: 7 });
+  assert.equal(rows.find((r) => r.id === 'back').perWeek, 2);
+  assert.equal(rows.find((r) => r.id === 'chest').perWeek, 0);
+});
+
+test('strength trend compares like for like and skips non-comparable swaps', () => {
+  const sessions = [
+    { date: '2026-12-22', entries: [{ exerciseId: 'bench', sets: [kset(65, 8), kset(65, 8)] }] },
+    { date: '2026-12-21', entries: [{ exerciseId: 'row', substitution: { performedId: 'x', comparableLoad: false }, sets: [kset(200, 8)] }] },
+    { date: '2026-11-20', entries: [{ exerciseId: 'bench', sets: [kset(60, 8), kset(60, 8)] }] },
+    { date: '2026-11-19', entries: [{ exerciseId: 'row', sets: [kset(60, 8)] }] },
+    { date: '2026-11-25', isDeload: true, entries: [{ exerciseId: 'bench', sets: [kset(30, 8)] }] },
+  ];
+  const s = kpis.strengthTrend(sessions, kResolve, { endKey: '2026-12-26' });
+  assert.equal(s.lifts.length, 1);
+  assert.equal(s.lifts[0].exerciseId, 'bench');
+  assert.ok(s.lifts[0].changePct > 8 && s.lifts[0].changePct < 9);
+});
+
+test('body weight falling while the goal is above reads as moving away', () => {
+  const entries = [];
+  for (let i = 0; i < 40; i += 2) entries.push({ date: kpis.shift('2026-11-01', i), weightKg: 80 - i * 0.05 });
+  const bw = kpis.bodyweight(entries, { endKey: '2026-12-15', goalKg: 80 });
+  assert.equal(bw.direction, 'away');
+  assert.ok(bw.ratePerWeek < 0);
+  const flags = kpis.coachFlags({ bodyweight: bw, hardSets: [], frequency: null });
+  assert.equal(flags[0].tone, 'bad');
+  assert.match(flags[0].title, /falling/);
+});
+
+test('session duration ignores sessions left open for hours', () => {
+  const sessions = [
+    { dayId: 'a', durationSeconds: 60 * 60 }, { dayId: 'a', durationSeconds: 989 * 60 },
+    { dayId: 'a', durationSeconds: 70 * 60 }, { dayId: 'a', durationSeconds: 80 * 60 },
+  ];
+  assert.equal(kpis.duration(sessions).medianMin, 70);
+});
+
+test('frequency counts the last 28 days against the plan', () => {
+  const sessions = ['2026-12-01', '2026-12-03', '2026-12-08', '2026-12-10', '2026-12-15', '2026-12-17', '2026-12-22', '2026-12-24']
+    .map((date) => ({ date }));
+  const f = kpis.frequency(sessions, { endKey: '2026-12-26', plannedPerWeek: 5 });
+  assert.equal(f.perWeek, 2);
+  assert.equal(f.plannedPerWeek, 5);
+});

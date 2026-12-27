@@ -55,6 +55,8 @@ import { exerciseArt } from '../../components/exercise-art.js';
 import { mountRestBar } from '../../components/rest-bar.js';
 import { openSheet, confirmSheet, sheetRow, openChoiceSheet } from '../../components/sheet.js';
 import { sectionHead, emptyState } from '../../components/stat.js';
+import * as tools from '../../components/workout-tools.js';
+import * as audioCoach from '../services/audio-coach.js';
 
 /** Teardown for the rest bar, held so mount() can return it to the router. */
 let unmountRestBar = null;
@@ -79,6 +81,7 @@ export function render(params = {}) {
   const session = active && active.dayId === day.id ? active : null;
 
   return el('div.page.enter', {}, [
+    session ? tools.sessionBar(session, { onFinish: () => handleFinish(session.id) }) : null,
     daySwitcher(day, dayKey, Boolean(active)),
     dayHeader(day, wave, session),
     planningControls(day, session),
@@ -114,9 +117,15 @@ function visibleExercises(day, session) {
 /** Mount the rest bar only while a session is open. */
 export function mount() {
   const active = sessionService.getActiveSession();
-  if (active) unmountRestBar = mountRestBar(document.body);
+  if (active) {
+    unmountRestBar = mountRestBar(document.body);
+    // Screen wake lock / background keep-alive, per the audio settings.
+    audioCoach.workoutOpened();
+    tools.startSessionClock();
+  }
 
   return () => {
+    tools.stopSessionClock();
     if (unmountRestBar) { unmountRestBar(); unmountRestBar = null; }
   };
 }
@@ -336,6 +345,7 @@ function loggingCard(exercise, session, wave) {
 
   const card = el('article.card', { dataset: { exerciseId: exercise.id } });
   const contextHost = el('div');
+  const notesHost = el('div');
   const warmupHost = el('div.set-group.set-group--warmup');
   const setsHost = el('div.ex-card__sets');
   const footHost = el('div.ex-card__foot');
@@ -354,6 +364,7 @@ function loggingCard(exercise, session, wave) {
     card.classList.toggle('ex-card--done', allDone);
 
     paintContext(contextHost, { exercise, entry: live, session, paintCard, warmupOnly });
+    tools.paintNotes(notesHost, { exercise, entry: live, session, onChange: paintCard });
     paintWarmup(warmupHost, { exercise, entry: live, session, units, increment, captionFor, paintCard, warmupOnly });
     paintWorking(setsHost, { exercise, entry: live, session, units, increment, range, captionFor, paintCard, warmupOnly });
     paintFoot(footHost, { exercise, entry: live, session, units, increment, allDone, paintCard, warmupOnly });
@@ -363,13 +374,26 @@ function loggingCard(exercise, session, wave) {
 
   // dom.js `append`, not the native Element.append: the native one stringifies
   // a null child into the literal text "null".
+  // 2.0 layout: what to do now first (target, last time vs today, notes,
+  // tools, sets); the how-to (illustration, loading convention, tempo, cues,
+  // program notes) folds away under "How to" so the card fits a phone screen.
+  const howTo = el('details.ex-more', {}, [
+    el('summary', { text: 'How to & setup' }),
+    exerciseArt(exercise),
+    warmupOnly ? null : loadBasisNote(exercise),
+    warmupOnly ? null : tempoNote(exercise),
+    cuesList(exercise),
+    exerciseNotes(exercise, programService.getDayById(session.dayId)),
+  ]);
+
   append(card, [
     exerciseHead(exercise, entry),
-    exerciseArt(exercise),
     warmupOnly ? null : el('div.ex-card__meta', {}, [
       metaPill('Reps', exercise.reps.label),
       metaPill('Rest', exercise.rest.label),
-      entry.targetWeightKg !== null && entry.targetWeightKg !== undefined
+      // After a swap the slot's target belongs to a different movement; the
+      // substitution note carries the performed movement's own plan instead.
+      !entry.substitution && entry.targetWeightKg !== null && entry.targetWeightKg !== undefined
         ? metaPill(
             'Target',
             formatLoad(describeLoad(exercise, entry.targetWeightKg, loadPrefs), units),
@@ -377,25 +401,24 @@ function loggingCard(exercise, session, wave) {
           )
         : null,
     ]),
-    warmupOnly ? null : loadBasisNote(exercise),
-    warmupOnly ? null : tempoNote(exercise),
     warmupOnly ? warmupOnlyBlurb(exercise) : null,
-    entry.planReason && !warmupOnly
+    entry.planReason && !warmupOnly && !entry.substitution
       ? el('div.ex-card__plan', {}, [
           el('span.t-semibold', { text: `${actionLabel(entry.plannedAction)} · ` }),
           el('span', { text: entry.planReason }),
         ])
       : null,
     // Last session vs today, side by side — the comparison the brief asked for.
-    warmupOnly ? null : planCompare({ exercise, entry, last, units, loadPrefs, range, wave }),
+    warmupOnly || entry.substitution ? null : planCompare({ exercise, entry, last, units, loadPrefs, range, wave }),
     difficultyPicker({ exercise, entry, session }),
+    notesHost,
     contextHost,
     warmupHost,
     setsHost,
     footHost,
     intensityHost,
     painHost,
-    exerciseNotes(exercise, programService.getDayById(session.dayId)),
+    howTo,
   ]);
 
   paintCard();
@@ -445,9 +468,8 @@ function paintContext(host, { exercise, entry, session, paintCard, warmupOnly })
   const wantsMachine = !warmupOnly
     && programService.supportsLoadContext(exercise)
     && trainingPrefs.machineContextEnabled();
-  const substitutions = warmupOnly ? [] : programService.getSubstitutions(exercise);
 
-  if (!wantsMachine && !substitutions.length) {
+  if (warmupOnly) {
     replace(host, []);
     return;
   }
@@ -455,11 +477,18 @@ function paintContext(host, { exercise, entry, session, paintCard, warmupOnly })
   const contextLabel = describeContext(entry);
   const substitution = entry.substitution ?? null;
 
+  // A swap re-seeds the rows for the performed movement, so a full page
+  // refresh is the simplest honest repaint (targets, pills and history all
+  // change); a note only needs this card.
+  const onChange = (opts = {}) => (opts.full ? refresh() : paintCard());
+
   replace(host, [
-    el('div.ex-card__context', {}, [
-      wantsMachine
+    tools.toolbar({
+      exercise, entry, session, onChange,
+      machineButton: wantsMachine
         ? el('button.tag-btn', {
             type: 'button',
+            dataset: { has: contextLabel ? 'true' : 'false' },
             'aria-current': contextLabel ? 'true' : null,
             title: contextLabel
               ? 'Change or clear the machine tag'
@@ -470,21 +499,7 @@ function paintContext(host, { exercise, entry, session, paintCard, warmupOnly })
             el('span', { text: contextLabel ?? 'Tag machine' }),
           ])
         : null,
-
-      substitutions.length
-        ? el('button.tag-btn', {
-            type: 'button',
-            'aria-current': substitution ? 'true' : null,
-            title: substitution
-              ? 'Change or clear the substitution'
-              : 'Log a different movement in this slot without it counting as skipped',
-            on: { click: () => openSubstitutionSheet(session.id, exercise, entry, paintCard) },
-          }, [
-            icon('swap', { size: 13 }),
-            el('span', { text: substitution ? substitution.label : 'Substitute' }),
-          ])
-        : null,
-    ].filter(Boolean)),
+    }),
 
     // A substitution changes what the card is *about*, so it says so in a
     // sentence rather than only in a tag. The slot still counts as completed —
@@ -498,8 +513,8 @@ function paintContext(host, { exercise, entry, session, paintCard, warmupOnly })
               + 'This counts as the exercise done, not skipped'
               + (substitution.comparableLoad
                 ? '.'
-                : ', and its loads progress on their own since the two readings are not '
-                  + 'comparable.'),
+                : `, and its loads progress on their own — ${exercise.name}'s targets are unaffected.`)
+              + (entry.swapPlan?.reason ? ` ${entry.swapPlan.reason}` : ''),
           }),
         ])
       : null,
@@ -659,49 +674,6 @@ async function offerReanchor(sessionId, exercise, paintCard) {
     refresh();
   } catch (error) {
     toast(error.message || 'Could not update the target', 'danger');
-  }
-}
-
-/** Log a listed substitute in this slot. */
-async function openSubstitutionSheet(sessionId, exercise, entry, paintCard) {
-  const options = programService.getSubstitutions(exercise);
-  const current = entry.substitution?.performedId ?? null;
-
-  const choices = [
-    {
-      value: { kind: 'clear' },
-      label: exercise.name,
-      sub: 'As programmed',
-      selected: !current,
-      iconName: 'check',
-    },
-    ...options.map((option) => ({
-      value: { kind: 'use', id: option.id },
-      label: option.label,
-      sub: option.note
-        ?? (option.comparableLoad
-          ? 'Loads are comparable'
-          : 'Keeps its own load history'),
-      selected: option.id === current,
-      iconName: 'swap',
-    })),
-  ];
-
-  const picked = await openChoiceSheet({
-    title: 'What are you actually doing?',
-    text: 'A substitute counts as the exercise done, not skipped. Its loads keep their own '
-      + 'history where the two readings are not comparable.',
-    choices,
-  });
-
-  if (!picked) return;
-
-  try {
-    if (picked.kind === 'clear') await sessionService.clearSubstitution(sessionId, exercise.id);
-    else await sessionService.substituteEntry(sessionId, exercise.id, picked.id);
-    paintCard();
-  } catch (error) {
-    toast(error.message || 'Could not save that', 'danger');
   }
 }
 
@@ -1308,6 +1280,7 @@ function handleSetChange(sessionId, exercise, setIndex, patch, paintCard) {
       paintCard();
       updateHeaderCount(sessionId);
       updateFinishPanel(sessionId);
+      tools.updateSessionBar(sessionId);
     })
     .catch((error) => {
       console.error('[workout] could not save the set:', error);
@@ -1317,8 +1290,12 @@ function handleSetChange(sessionId, exercise, setIndex, patch, paintCard) {
   // Rest starts on the transition into completed, never on an edit of an
   // already-completed set — nudging a rep count should not restart the clock.
   if (patch.completed === true && !wasCompleted) {
+    // Tell the audio coach what follows, so "Go" can name it.
+    tools.announceNextUp(sessionId, exercise.id, setIndex);
     if (settingsService.getSettings().restTimerAutoStart) {
-      restTimer.start(exercise.rest?.seconds ?? 90, exercise.name);
+      const performedLabel = sessionService.getSessionById(sessionId)
+        ?.entries.find((item) => item.exerciseId === exercise.id)?.substitution?.label;
+      restTimer.start(exercise.rest?.seconds ?? 90, performedLabel ?? exercise.name);
       if (!unmountRestBar) unmountRestBar = mountRestBar(document.body);
     }
   }
@@ -1547,6 +1524,7 @@ async function handleDiscard(sessionId) {
 
   try {
     restTimer.stop();
+    audioCoach.workoutClosed();
     await sessionService.abandonSession(sessionId);
     refresh();
     toast('Workout discarded');
@@ -1598,7 +1576,9 @@ async function handleFinish(sessionId) {
       if (!intensity) return;
       await sessionService.setSessionIntensity(sessionId, intensity === 'deload');
     }
+    await tools.openFeelSheet(sessionId);
     await sessionService.completeSession(sessionId);
+    audioCoach.workoutClosed();
     await showSummary(sessionId);
     refresh();
   } catch (error) {
@@ -1862,13 +1842,13 @@ function planningControls(day, session) {
           { value: 'postpone', label: 'Postpone one week' },
           { value: 'extend', label: 'Extend seven days' },
           { value: 'end', label: 'End deload today' },
-          { value: 'october', label: 'Use October 13?19, 2026 / review history' },
+          { value: 'october', label: 'Use October 13–19, 2026 / review history' },
         ] });
       if (!action) return;
       if (action === 'october') {
         const corrections = sessionService.getOctoberDeloadCorrections();
         const confirmed = await confirmSheet({ title: 'Confirm October recovery period',
-          text: `Set October 13?19, 2026 as recovery. Based on your reported intensity, classify these existing workouts: ${corrections.map(({ session: item, isDeload }) => `${item.date} ${programService.getDayById(item.dayId)?.label ?? item.dayId}: ${isDeload ? 'actual deload' : 'normal intensity'}`).join('; ') || 'No matching completed workouts found'}. Recorded sets, weights, dates and original flags are preserved.`,
+          text: `Set October 13–19, 2026 as recovery. Based on your reported intensity, classify these existing workouts: ${corrections.map(({ session: item, isDeload }) => `${item.date} ${programService.getDayById(item.dayId)?.label ?? item.dayId}: ${isDeload ? 'actual deload' : 'normal intensity'}`).join('; ') || 'No matching completed workouts found'}. Recorded sets, weights, dates and original flags are preserved.`,
           confirmLabel: 'Apply period and classifications', cancelLabel: 'Cancel' });
         if (!confirmed) return;
         await programService.setDeloadPlan('start', '2026-10-13', '2026-10-19');

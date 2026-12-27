@@ -62,6 +62,7 @@ const programService = await import('../js/services/program-service.js');
 const sessionService = await import('../js/services/session-service.js');
 const prService = await import('../js/services/pr-service.js');
 const analytics = await import('../js/services/analytics-service.js');
+const exerciseNotes = await import('../js/services/exercise-notes-service.js');
 const { ACTIONS, repeatableLoad } = await import('../js/engine/progression.js');
 const { STATUS } = await import('../js/engine/insights.js');
 
@@ -294,14 +295,74 @@ test('a substituted movement counts as done, with its own load history', async (
   assert.notEqual(ropeHistory[0].contextKey, ropeHistory[1].contextKey);
 });
 
-test('an unlisted substitution is refused rather than invented', async () => {
+test('an unknown substitution is refused rather than invented', async () => {
   await freshDb();
   const session = await sessionService.startSession('tuesday-chest', '2026-08-11');
   await assert.rejects(
-    () => sessionService.substituteEntry(session.id, 'rope-triceps-pushdown', 'hack-squat'),
-    /not a substitution this exercise offers/
+    () => sessionService.substituteEntry(session.id, 'rope-triceps-pushdown', 'no-such-movement'),
+    /not known/
   );
   await sessionService.abandonSession(session.id);
+});
+
+test('a custom swap is performed work with its own load series', async () => {
+  await freshDb();
+  // Week 1: walking lunges with dumbbells.
+  await logSession('sunday-posterior-chain', '2026-08-09', {
+    'walking-lunges': { weightKg: 50, reps: [10, 10, 10] },
+  });
+
+  // Week 2: the dumbbells are taken, Smith machine lunges instead.
+  const smith = await programService.createCustomExercise({
+    name: 'Smith machine lunge', equipment: 'smith-machine', substituteFor: 'walking-lunges',
+  });
+  assert.ok(programService.isCustomExercise(smith.id));
+  assert.equal(programService.getExercise(smith.id).name, 'Smith machine lunge');
+  assert.equal(programService.getExercise(smith.id).reps.label, '10/leg', 'inherits the slot rep range');
+
+  const session = await sessionService.startSession('sunday-posterior-chain', '2026-08-16');
+  await sessionService.substituteEntry(session.id, 'walking-lunges', smith.id);
+  await sessionService.reseedForPerformed(session.id, 'walking-lunges');
+  let entry = sessionService.getSessionById(session.id).entries.find((e) => e.exerciseId === 'walking-lunges');
+  assert.equal(entry.substitution.performedId, smith.id);
+  assert.equal(entry.substitution.comparableLoad, false);
+  assert.equal(entry.sets[0].weightKg, null, 'a first-ever custom movement is not pre-filled with the dumbbell load');
+
+  for (let i = 0; i < entry.sets.length; i += 1) {
+    await sessionService.updateSet(session.id, 'walking-lunges', i, { weightKg: 30, reps: 10, completed: true });
+  }
+  await sessionService.setEntryNote(session.id, 'walking-lunges', 'Dumbbells taken');
+  await sessionService.completeSession(session.id);
+
+  // Its own history, found under its own id, with the note.
+  const smithHistory = sessionService.getExerciseHistory(smith.id, 10);
+  assert.equal(smithHistory.length, 1);
+  assert.equal(smithHistory[0].notes, 'Dumbbells taken');
+  // And the dumbbell series is not dragged down to 30 kg by it.
+  const plan = sessionService.getRecommendation(programService.getExercise('walking-lunges'), '2026-08-23');
+  assert.ok(plan.weightKg >= 50, `dumbbell lunge still built on 50 kg, got ${plan.weightKg}`);
+
+  // Survives a backup round trip.
+  const snapshot = structuredClone(db.exportAll());
+  await db.reset();
+  await db.importAll(snapshot);
+  assert.equal(programService.getExercise(smith.id)?.name, 'Smith machine lunge');
+});
+
+test('session notes, ratings and pinned exercise notes are stored', async () => {
+  await freshDb();
+  const id = await logSession('tuesday-chest', '2026-08-11', {
+    'flat-dumbbell-bench-press': { weightKg: 55, reps: [8, 8, 8] },
+  });
+  await sessionService.setSessionNote(id, { notes: 'Felt flat', rating: 2 });
+  const saved = sessionService.getSessionById(id);
+  assert.equal(saved.notes, 'Felt flat');
+  assert.equal(saved.rating, 2);
+
+  await exerciseNotes.setPinnedNote('machine-chest-press', 'Seat 4');
+  assert.equal(exerciseNotes.getPinnedNote('machine-chest-press').text, 'Seat 4');
+  await exerciseNotes.setPinnedNote('machine-chest-press', '');
+  assert.equal(exerciseNotes.getPinnedNote('machine-chest-press'), null);
 });
 
 /* --- Any day's workout on any day --------------------------------------- */

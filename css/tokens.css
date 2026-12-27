@@ -9,14 +9,14 @@
      A near-black base with layered surfaces. Elevation is communicated by
      lightening the surface, the way iOS dark mode does, rather than by
      heavy borders. */
-  --c-bg:            #000000;
-  --c-surface-1:     #0e0e11;
-  --c-surface-2:     #17171c;
-  --c-surface-3:     #1f1f26;
-  --c-surface-4:     #2a2a33;
+  --c-bg:            #06070b;
+  --c-surface-1:     #0f1118;
+  --c-surface-2:     #161923;
+  --c-surface-3:     #1e222e;
+  --c-surface-4:     #2a2f3d;
 
-  --c-hairline:      rgba(255, 255, 255, 0.09);
-  --c-hairline-firm: rgba(255, 255, 255, 0.16);
+  --c-hairline:      rgba(160, 175, 255, 0.10);
+  --c-hairline-firm: rgba(160, 175, 255, 0.20);
 
   /* Three text tiers. The alpha values are chosen so that ALL THREE clear
      WCAG AA (4.5:1) against the surfaces they actually render on — measured,
@@ -24,9 +24,9 @@
      here; the tertiary tier failed badly, and it carries real content in this
      app (stat labels, captions, section headings, tab labels), so it was
      raised until it passed. `tools/audit.html` re-checks this. */
-  --c-text:          #f5f5f7;                      /* 18.9:1 */
-  --c-text-2:        rgba(235, 235, 245, 0.75);    /*  9.3:1 */
-  --c-text-3:        rgba(235, 235, 245, 0.52);    /*  4.6:1 */
+  --c-text:          #f4f6fb;                      /* 18.3:1 */
+  --c-text-2:        rgba(226, 232, 250, 0.76);    /*  9.6:1 */
+  --c-text-3:        rgba(226, 232, 250, 0.55);    /*  5.0:1 */
 
   /* --- Palette: accents --------------------------------------------------
      One accent (iron blue) carries all primary actions. The rest are
@@ -36,28 +36,40 @@
      enough to read as text on a near-black surface is too bright to carry
      white text as a fill. `--c-accent` is for text, icons and rules;
      `--c-accent-fill` is for filled buttons. */
-  --c-accent:        #0a84ff;   /* 5.3:1 as text on the dark surface */
-  --c-accent-fill:   #0a6fd8;   /* 4.9:1 against white button text   */
-  --c-accent-dim:    #0a84ff29;
+  --c-accent:        #8b9bff;   /* 7.0:1 as text on the dark surface */
+  --c-accent-fill:   #5a4ff0;   /* 5.6:1 against white button text   */
+  --c-accent-dim:    #7c8cff26;
   --c-accent-text:   #ffffff;
 
-  --c-success:       #30d158;
-  --c-warning:       #ff9f0a;
-  --c-danger:        #ff453a;
-  --c-pr:            #ffd60a;   /* personal records */
+  --c-success:       #3ee08f;
+  --c-warning:       #ffb547;
+  --c-danger:        #ff6b6b;
+  --c-pr:            #ffd84d;   /* personal records */
 
-  --c-success-dim:   #30d15824;
-  --c-warning-dim:   #ff9f0a24;
-  --c-danger-dim:    #ff453a24;
-  --c-pr-dim:        #ffd60a24;
+  --c-success-dim:   #3ee08f24;
+  --c-warning-dim:   #ffb54724;
+  --c-danger-dim:    #ff6b6b24;
+  --c-pr-dim:        #ffd84d24;
+
+  /* 2.0 brand: a violet-to-blue energy gradient used on the primary call to
+     action, progress rings and the active tab. Both stops carry white text
+     at >= 4.9:1, so a button label is legible anywhere along it. */
+  --c-brand-1:       #6a4cff;
+  --c-brand-2:       #2563eb;
+  --g-brand:         linear-gradient(135deg, var(--c-brand-1) 0%, var(--c-brand-2) 100%);
+  --g-surface:       linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0) 60%);
+  --g-glow:          radial-gradient(60% 80% at 100% 0%, #6a4cff33 0%, transparent 70%);
+  --c-success-fill:  #0b7d4f;   /* white text 5.3:1 */
 
   /* Ring / progress track */
-  --c-track:         rgba(255, 255, 255, 0.10);
+  --c-track:         rgba(160, 175, 255, 0.12);
 
   /* --- Typography -------------------------------------------------------
      System font stack: renders as SF Pro on iPhone/iPad/Mac, Segoe on
      Windows. Zero font downloads, so the first paint is instant offline. */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI",
+               Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI Variable Display", "Segoe UI",
                Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-num:  "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
@@ -102,8 +114,8 @@
   --r-sm:   8px;
   --r-md:   12px;
   --r-lg:   16px;
-  --r-xl:   20px;
-  --r-2xl:  26px;
+  --r-xl:   22px;
+  --r-2xl:  28px;
   --r-pill: 999px;
 
   /* --- Elevation -------------------------------------------------------- */
@@ -124,7 +136,7 @@
   /* --- Layout ----------------------------------------------------------- */
   --page-max:   720px;   /* content column on phone/iPad portrait */
   --page-wide:  1080px;  /* desktop / iPad landscape              */
-  --tabbar-h:   56px;
+  --tabbar-h:   62px;
   --header-h:   52px;
 
   /* Minimum comfortable touch target (Apple HIG: 44pt) */
@@ -163,34 +175,36 @@
    picks Light in Settings (data-theme="light" on <html>), or when they pick
    System and the OS reports light. */
 :root[data-theme="light"] {
-  --c-bg:            #f2f2f7;
+  --c-bg:            #f3f4f9;
   --c-surface-1:     #ffffff;
   --c-surface-2:     #ffffff;
-  --c-surface-3:     #f2f2f7;
-  --c-surface-4:     #e5e5ea;
+  --c-surface-3:     #eef0f7;
+  --c-surface-4:     #e2e5f0;
 
-  --c-hairline:      rgba(60, 60, 67, 0.12);
-  --c-hairline-firm: rgba(60, 60, 67, 0.24);
+  --c-hairline:      rgba(40, 48, 90, 0.10);
+  --c-hairline-firm: rgba(40, 48, 90, 0.22);
 
-  /* Measured against the white card surface: 0.62 gave 3.6:1 and 0.34 gave
-     1.9:1, both below AA. Raised until all three tiers pass. */
-  --c-text:          #1c1c1e;                   /* 15.9:1 */
-  --c-text-2:        rgba(60, 60, 67, 0.88);    /*  7.4:1 */
-  --c-text-3:        rgba(60, 60, 67, 0.72);    /*  4.7:1 */
+  /* Measured against the white card surface; all three tiers clear AA. */
+  --c-text:          #12141c;                   /* 18.0:1 */
+  --c-text-2:        rgba(30, 36, 64, 0.84);    /*  9.0:1 */
+  --c-text-3:        rgba(30, 36, 64, 0.68);    /*  5.2:1 */
 
-  --c-accent:        #0069e0;   /* 5.1:1 as text on white */
-  --c-accent-fill:   #0b66c8;   /* 5.6:1 against white button text */
-  --c-accent-dim:    #0069e01f;
-  --c-success:       #1f7a34;   /* 5.4:1 on white; #248a3d measured 4.40 */
-  --c-warning:       #c93400;   /* 5.3:1 */
-  --c-danger:        #d70015;
-  --c-pr:            #a25c00;
+  --c-accent:        #4b3fe0;   /* 7.2:1 as text on white */
+  --c-accent-fill:   #4b3fe0;   /* 7.2:1 against white button text */
+  --c-accent-dim:    #4b3fe01a;
+  --c-success:       #11794b;   /* 5.6:1 on white */
+  --c-warning:       #b44d00;   /* 5.2:1 */
+  --c-danger:        #c81e1e;
+  --c-pr:            #8a5a00;
+  --c-success-fill:  #11794b;
+  --g-surface:       linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,0));
+  --g-glow:          radial-gradient(60% 80% at 100% 0%, #6a4cff1f 0%, transparent 70%);
 
-  --c-track:         rgba(60, 60, 67, 0.16);
+  --c-track:         rgba(40, 48, 90, 0.12);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.12);
+  --shadow-sm: 0 1px 2px rgba(20, 24, 60, 0.06);
+  --shadow-md: 0 6px 20px rgba(20, 24, 60, 0.08);
+  --shadow-lg: 0 16px 44px rgba(20, 24, 60, 0.14);
 }
 
 /* Honour the OS preference when the user has chosen "System".
@@ -198,26 +212,29 @@
    block only ever applies to the System setting. */
 @media (prefers-color-scheme: light) {
   :root[data-theme="system"] {
-    --c-bg:            #f2f2f7;
+    --c-bg:            #f3f4f9;
     --c-surface-1:     #ffffff;
     --c-surface-2:     #ffffff;
-    --c-surface-3:     #f2f2f7;
-    --c-surface-4:     #e5e5ea;
-    --c-hairline:      rgba(60, 60, 67, 0.12);
-    --c-hairline-firm: rgba(60, 60, 67, 0.24);
-    --c-text:          #1c1c1e;
-    --c-text-2:        rgba(60, 60, 67, 0.88);
-    --c-text-3:        rgba(60, 60, 67, 0.72);
-    --c-accent:        #0069e0;
-    --c-accent-fill:   #0b66c8;
-    --c-accent-dim:    #0069e01f;
-    --c-success:       #1f7a34;
-    --c-warning:       #c93400;
-    --c-danger:        #d70015;
-    --c-pr:            #a25c00;
-    --c-track:         rgba(60, 60, 67, 0.16);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.08);
-    --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.12);
+    --c-surface-3:     #eef0f7;
+    --c-surface-4:     #e2e5f0;
+    --c-hairline:      rgba(40, 48, 90, 0.10);
+    --c-hairline-firm: rgba(40, 48, 90, 0.22);
+    --c-text:          #12141c;
+    --c-text-2:        rgba(30, 36, 64, 0.84);
+    --c-text-3:        rgba(30, 36, 64, 0.68);
+    --c-accent:        #4b3fe0;
+    --c-accent-fill:   #4b3fe0;
+    --c-accent-dim:    #4b3fe01a;
+    --c-success:       #11794b;
+    --c-warning:       #b44d00;
+    --c-danger:        #c81e1e;
+    --c-pr:            #8a5a00;
+    --c-success-fill:  #11794b;
+    --g-surface:       linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,0));
+    --g-glow:          radial-gradient(60% 80% at 100% 0%, #6a4cff1f 0%, transparent 70%);
+    --c-track:         rgba(40, 48, 90, 0.12);
+    --shadow-sm: 0 1px 2px rgba(20, 24, 60, 0.06);
+    --shadow-md: 0 6px 20px rgba(20, 24, 60, 0.08);
+    --shadow-lg: 0 16px 44px rgba(20, 24, 60, 0.14);
   }
 }

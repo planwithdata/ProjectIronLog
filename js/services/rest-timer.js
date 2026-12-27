@@ -21,6 +21,7 @@
 
 import { EVENTS, emit, on } from '../core/events.js';
 import * as settingsService from './settings-service.js';
+import * as audioCoach from './audio-coach.js';
 
 /** Emitted every repaint tick while running, and once on stop. */
 export const REST_TICK = 'rest:tick';
@@ -50,10 +51,12 @@ export function start(seconds, forLabel = '') {
   if (intervalId === null) {
     intervalId = setInterval(tick, REPAINT_MS);
   }
+  audioCoach.onRestStart(snapshot());
   tick();
 }
 
 export function stop() {
+  if (endsAt !== null) audioCoach.onRestStop();
   endsAt = null;
   totalSeconds = 0;
   label = '';
@@ -79,7 +82,7 @@ export function isRunning() {
 /** Current state, for a component rendering itself for the first time. */
 export function snapshot() {
   if (endsAt === null) {
-    return { running: false, remaining: 0, total: 0, percent: 0, label: '' };
+    return { running: false, remaining: 0, total: 0, percent: 0, label: '', endsAt: null };
   }
   const remaining = Math.max(0, (endsAt - Date.now()) / 1000);
   const elapsed = totalSeconds - remaining;
@@ -89,16 +92,21 @@ export function snapshot() {
     total: totalSeconds,
     percent: totalSeconds ? Math.min(100, Math.round((elapsed / totalSeconds) * 100)) : 0,
     label,
+    endsAt,
   };
 }
 
 function tick() {
   const state = snapshot();
   emit(REST_TICK, state);
+  if (state.running && state.remaining > 0) audioCoach.onRestTick(state);
 
   if (state.running && state.remaining <= 0) {
-    // Capture the label before stop() clears it.
+    // Capture the label before stop() clears it. The coach is told the rest
+    // finished (not that it was skipped) before stop() clears the timer.
     const finishedFor = label;
+    endsAt = null;
+    audioCoach.onRestDone();
     stop();
     alertDone();
     emit(REST_DONE, { label: finishedFor });
@@ -115,7 +123,9 @@ function tick() {
  */
 function alertDone() {
   const settings = settingsService.getSettings();
-  if (settings.restTimerSound) beep();
+  // The audio coach owns sound now (scheduled "go" tone + voice). The legacy
+  // beep is kept only for a browser with no Web Audio scheduling at all.
+  if (settings.restTimerSound && !audioCoach.isSupported().audio) beep();
   if (settings.haptics) vibrate();
 }
 

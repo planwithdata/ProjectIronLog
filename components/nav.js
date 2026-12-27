@@ -15,9 +15,11 @@ import { EVENTS, on } from '../js/core/events.js';
 export const TABS = [
   { name: 'home',     label: 'Home',     iconName: 'home' },
   { name: 'workout',  label: 'Workout',  iconName: 'dumbbell' },
+  { name: 'history',  label: 'History',  iconName: 'history' },
   { name: 'progress', label: 'Progress', iconName: 'chart' },
-  { name: 'reports',  label: 'Reports',  iconName: 'document' },
-  { name: 'settings', label: 'Settings', iconName: 'settings' },
+  // Reports, notes, photos, recovery and measurements live behind one tab.
+  // Settings stays one tap away on the header's gear on every page.
+  { name: 'reports',  label: 'Journal',  iconName: 'document' },
 ];
 
 /**

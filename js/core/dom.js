@@ -161,6 +161,15 @@ const ICON_PATHS = {
   // than the axes are — the scorecard rows, not the charts.
   trend:     'M3 17l6-6 4 4 8-8M21 7v6h-6',
   warning:   'M12 3 2 20h20zM12 9v5M12 17h.01',
+  /* 2.0 */
+  pin:       'M9 3h6l-1 6 4 3v2H6v-2l4-3zM12 14v7',
+  volume:    'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12',
+  mute:      'M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6',
+  history:   'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',
+  more:      'M5 12h.01M12 12h.01M19 12h.01',
+  edit:      'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+  sparkle:   'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18',
+  list:      'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
 };
 
 /**

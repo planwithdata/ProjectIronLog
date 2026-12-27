@@ -38,6 +38,8 @@
  */
 
 import { el, icon, replace } from '../core/dom.js';
+import * as kpiService from '../services/kpi-service.js';
+import { kpiBoard, coachRead } from '../../components/kpi-board.js';
 import { go } from '../core/router.js';
 import { EVENTS, on } from '../core/events.js';
 import {
@@ -187,25 +189,50 @@ function filterRow() {
 
 /* --- Overview ----------------------------------------------------------- */
 
+/**
+ * 2.0 overview: the KPIs a coach steers by, then the coach's read, then which
+ * lifts are actually moving. Always a rolling 4 weeks against the 4 before,
+ * independent of the range filter, so the headline numbers do not jump when
+ * the chart range changes.
+ */
 function overviewStats(days, endKey, units) {
-  const summary = analytics.overview(days, endKey);
+  if (!sessionService.getCompletedSessions().length) return null;
+  const k = kpiService.getKpis(endKey);
 
-  return el('div.grid.grid--auto', {}, [
-    stat({ label: 'Sessions', value: String(summary.sessions) }),
-    stat({ label: 'Sets', value: String(summary.sets) }),
-    stat({
-      label: 'Volume',
-      value: trimNumber(displayWeight(summary.volumeKg, units), 0),
-      unit: units,
+  return el('div.stack', { style: { gap: 'var(--s-5)' } }, [
+    el('section', {}, [
+      sectionHead('Performance', { hint: 'last 4 weeks' }),
+      kpiBoard(k, { units }),
+    ]),
+    el('section', {}, [
+      sectionHead("Coach's read"),
+      coachRead(k.flags, { limit: 8 }),
+    ]),
+    moversSection(k),
+  ]);
+}
+
+/** Best and worst like-for-like e1RM changes, last 4 weeks vs the 4 before. */
+function moversSection(k) {
+  const lifts = k.strength?.lifts ?? [];
+  if (lifts.length < 3) return null;
+  const up = lifts.filter((l) => l.changePct >= 1).slice(0, 5);
+  const down = lifts.filter((l) => l.changePct <= -1).slice(-5).reverse();
+  const row = (lift) => el('div.list__row', {}, [
+    el('div.list__body', {}, [
+      el('div.list__title', { text: lift.name }),
+      el('div.list__sub', { text: `e1RM ${trimNumber(lift.prior, 1)} → ${trimNumber(lift.recent, 1)} kg` }),
+    ]),
+    el(`span.kpi__delta.kpi__delta--${lift.changePct > 0 ? 'up' : 'down'}`, {
+      text: `${lift.changePct > 0 ? '+' : '−'}${trimNumber(Math.abs(lift.changePct), 1)}%`,
     }),
-    stat({
-      label: 'Consistency',
-      value: String(summary.consistencyPercent),
-      unit: '%',
-      foot: summary.streakWeeks
-        ? `${pluralize(summary.streakWeeks, 'week')} streak`
-        : 'mean per week',
-    }),
+  ]);
+  return el('section', {}, [
+    sectionHead('Lifts on the move', { hint: 'e1RM, 4 wk vs prior 4' }),
+    up.length ? el('p.t-overline', { text: 'Climbing', style: { margin: '0 0 var(--s-2)' } }) : null,
+    up.length ? el('div.list', {}, up.map(row)) : null,
+    down.length ? el('p.t-overline', { text: 'Slipping', style: { margin: 'var(--s-4) 0 var(--s-2)' } }) : null,
+    down.length ? el('div.list', {}, down.map(row)) : null,
   ]);
 }
 

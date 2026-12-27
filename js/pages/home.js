@@ -13,20 +13,20 @@ import { el, icon, append } from '../core/dom.js';
 import { go, refresh } from '../core/router.js';
 import {
   weekdayName, today, displayWeight, trimNumber, formatDuration,
-  formatDayCount, relativeDay, pluralize,
+  relativeDay, pluralize, addDays, isoWeekday,
 } from '../core/format.js';
 import * as programService from '../services/program-service.js';
 import * as sessionService from '../services/session-service.js';
-import * as bodyService from '../services/body-service.js';
 import * as notesService from '../services/notes-service.js';
 import * as prService from '../services/pr-service.js';
 import * as settingsService from '../services/settings-service.js';
 import * as reminderService from '../services/reminder-service.js';
 import * as trainingPrefs from '../services/training-prefs-service.js';
-import { percentRing } from '../../components/ring.js';
-import { stat, sectionHead, emptyState } from '../../components/stat.js';
+import { sectionHead, emptyState } from '../../components/stat.js';
 import { openWeightSheet } from '../../components/weight-entry.js';
 import { openChoiceSheet } from '../../components/sheet.js';
+import * as kpiService from '../services/kpi-service.js';
+import { kpiBoard, coachRead } from '../../components/kpi-board.js';
 
 export function render() {
   const dayKey = today();
@@ -37,9 +37,8 @@ export function render() {
   const page = el('div.page.enter', {}, [
     morningWeightReminder(dayKey),
     heroCard({ day, wave, active, dayKey }),
-    todayFocus(day),
     weekCard(dayKey),
-    bodyStats(),
+    performanceSection(dayKey),
     latestPrCard(),
     recentWorkouts(),
     coachNotesCard(),
@@ -190,6 +189,14 @@ function heroCard({ day, wave, active, dayKey }) {
     );
   }
 
+  if (day?.focus?.length) {
+    children.push(el('details.ex-more', { style: { marginTop: 'var(--s-4)' } }, [
+      el('summary', { text: isTraining ? "Today's focus" : 'Recovery notes' }),
+      el('ul.stack', { style: { gap: 'var(--s-2)', marginTop: 'var(--s-2)' } },
+        day.focus.map((line) => el('li.t-footnote.t-dim', { text: `· ${line}` }))),
+    ]));
+  }
+
   if (strandedSession) {
     children.push(
       el('button.note', {
@@ -300,88 +307,64 @@ function estimateDuration(day, isDeload) {
   }, 0);
 }
 
-/* --- Today's focus ----------------------------------------------------- */
-
-function todayFocus(day) {
-  if (!day?.focus?.length) return null;
-
-  return el('section', {}, [
-    sectionHead("Today's focus"),
-    el('div.card', {}, [
-      el('ul.stack', { style: { gap: 'var(--s-2)' } },
-        day.focus.map((line) =>
-          el('li.row', { style: { alignItems: 'flex-start', gap: 'var(--s-2)' } }, [
-            el('span', {
-              style: {
-                width: '5px', height: '5px', borderRadius: '50%',
-                background: 'var(--c-accent)', flex: '0 0 auto', marginTop: '9px',
-              },
-            }),
-            el('span.t-subhead.t-dim', { text: line }),
-          ])
-        )
-      ),
-    ]),
-  ]);
-}
-
 /* --- This week --------------------------------------------------------- */
 
 function weekCard(dayKey) {
   const week = sessionService.getWeekCompletion(dayKey);
   const streak = sessionService.getWeeklyStreak(dayKey);
-  const hasHistory = sessionService.getCompletedSessions().length > 0;
+  const review = programService.getReviewCountdown();
+
+  // Mon..Sun of the current ISO week, each marked by what actually happened
+  // that day — a session done on a "rest" day still lights up. Replaces the
+  // old ring, which read "0 of 0 done" every Monday.
+  const monday = addDays(dayKey, -(isoWeekday(dayKey) - 1));
+  const done = new Map();
+  for (const session of sessionService.getCompletedSessions()) {
+    if (session.date >= monday && session.date <= addDays(monday, 6)) {
+      done.set(session.date, programService.getDayById(session.dayId)?.label ?? 'Workout');
+    }
+  }
+  const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const dots = letters.map((letter, index) => {
+    const key = addDays(monday, index);
+    const planned = programService.getDayByWeekday(index + 1);
+    const state = done.has(key) ? 'done'
+      : key === dayKey ? 'today'
+      : planned?.type !== 'training' ? 'rest' : (key < dayKey ? 'missed' : 'planned');
+    return el('div.week-dot', {
+      dataset: { state },
+      title: done.get(key) ?? planned?.label ?? '',
+    }, [
+      el('i', {}, [state === 'done' ? icon('check', { size: 14 }) : el('span', { text: key.slice(8).replace(/^0/, '') })]),
+      el('span', { text: letter }),
+    ]);
+  });
+
+  const sessionsThisWeek = done.size;
 
   return el('section', {}, [
-    sectionHead('This week'),
+    sectionHead('This week', {
+      hint: review.daysRemaining === null ? null
+        : review.isOverdue ? 'Review due' : `Review ${relativeDay(review.dueDate)}`,
+    }),
     el('div.card', {}, [
-      el('div.row', { style: { gap: 'var(--s-4)' } }, [
-        percentRing({
-          percent: week.percent,
-          size: 76,
-          sub: '%',
-          ariaLabel: `${week.percent} percent of this week's scheduled sessions completed`,
-        }),
-        el('div', { style: { flex: '1 1 auto', minWidth: '0' } }, [
-          el('div.t-title-3', {
-            text: hasHistory
-              ? `${week.done} of ${week.total} done`
-              : 'Not started',
-          }),
+      el('div.row.row--between', {}, [
+        el('div', {}, [
+          el('div.t-title-3', { text: `${sessionsThisWeek} of ${week.scheduledThisWeek} sessions` }),
           el('p.t-footnote.t-dim', {
-            text: hasHistory
-              ? `${week.scheduledThisWeek} training days a week · scheduled so far: ${week.total}`
-              : 'Complete your first session to start tracking.',
-            style: { marginTop: '2px' },
+            text: sessionsThisWeek >= week.scheduledThisWeek ? 'Week complete — nice work.'
+              : `${week.scheduledThisWeek - sessionsThisWeek} to go this week`,
           }),
-          el('div.row', { style: { marginTop: 'var(--s-2)', gap: 'var(--s-1)', flexWrap: 'wrap' } }, [
-            streak > 0
-              ? el('span.pill.pill--success', {}, [
-                  icon('flame', { size: 13 }),
-                  el('span', { text: `${pluralize(streak, 'week')} streak` }),
-                ])
-              : null,
-            // Sessions trained on another day are reported, never penalised.
-            // The program's missed-day rules call the split rolling, so a
-            // Tuesday workout done on Wednesday is done.
-            week.offSchedule
-              ? el('span.pill', {
-                  text: `${week.offSchedule} moved`,
-                  title: 'Completed on a different day from the one scheduled. Counted as done.',
-                })
-              : null,
-          ].filter(Boolean)),
         ]),
+        streak > 0
+          ? el('span.pill.pill--success', {}, [icon('flame', { size: 13 }), el('span', { text: `${pluralize(streak, 'week')} streak` })])
+          : null,
       ]),
-
-      // What is still outstanding this week, and one tap to go and do it.
+      el('div.week-dots', {}, dots),
       week.outstanding?.length
         ? el('div', { style: { marginTop: 'var(--s-3)' } }, [
-            el('div.t-caption.t-dim', { text: 'Still to do this week' }),
+            el('div.t-caption.t-dim', { text: 'Still to do' }),
             el('div.row', { style: { gap: 'var(--s-2)', flexWrap: 'wrap', marginTop: 'var(--s-2)' } },
-              // `.day-chip`, not `.pill`: these are real actions that start a
-              // workout, so they need a real touch target. A pill is 24px tall,
-              // which the accessibility audit rightly fails at the 44px floor.
               week.outstanding.map(({ day, fit }) =>
                 el('button.day-chip', {
                   type: 'button',
@@ -389,83 +372,31 @@ function weekCard(dayKey) {
                   on: { click: () => go('workout', { day: day.id }) },
                 }, [
                   el('span.day-chip__label', { text: day.label }),
-                  fit.offsetDays > 0
-                    ? el('span.day-chip__meta', { text: fit.label.toLowerCase() })
-                    : null,
-                ].filter(Boolean))
-              )),
+                  fit.offsetDays > 0 ? el('span.day-chip__meta', { text: fit.label.toLowerCase() }) : null,
+                ].filter(Boolean)))),
           ])
         : null,
     ]),
   ]);
 }
 
-/* --- Body metrics ------------------------------------------------------ */
+/* --- Performance: KPIs and the coach's read ------------------------------ */
 
-function bodyStats() {
+function performanceSection(dayKey) {
+  if (!sessionService.getCompletedSessions().length) return null;
   const units = settingsService.getUnits();
-  const latestWeight = bodyService.getLatestWeight();
-  const bodyFat = bodyService.getLatestField('bodyFatPercent');
-  const rate = bodyService.getLeanBulkRate();
-  const review = programService.getReviewCountdown();
-  const goalKg = settingsService.getGoalWeightKg();
-
-  // Distance to the goal weight — the number the lean-bulk decision turns on.
-  const toGoal = latestWeight && goalKg ? goalKg - latestWeight.weightKg : null;
-
+  const k = kpiService.getKpis(dayKey);
   return el('section', {}, [
-    sectionHead('Body', {
-      hint: latestWeight ? relativeDay(latestWeight.date) : null,
+    sectionHead('Performance', {
       action: 'Log weight',
       onAction: async () => { if (await openWeightSheet()) refresh(); },
     }),
-    el('div.grid.grid--auto', {}, [
-      stat({
-        label: 'Body weight',
-        value: latestWeight
-          ? trimNumber(displayWeight(latestWeight.weightKg, units), 1)
-          : null,
-        unit: units,
-        delta: rate ? Number(rate.kgPerWeek.toFixed(2)) : null,
-        deltaSuffix: rate ? '/ week' : '',
-        foot: latestWeight ? undefined : 'No weigh-ins yet',
-      }),
-      stat({
-        label: 'Body fat',
-        value: bodyFat ? trimNumber(bodyFat.value, 1) : null,
-        unit: '%',
-        foot: bodyFat ? relativeDay(bodyFat.date) : 'No scale reading yet',
-      }),
-      stat({
-        label: toGoal === null ? 'Goal weight' : 'To goal',
-        value: toGoal === null
-          ? (goalKg ? trimNumber(displayWeight(goalKg, units), 1) : null)
-          : trimNumber(Math.abs(displayWeight(toGoal, units)), 1),
-        unit: units,
-        foot: toGoal === null
-          ? 'Set a goal in Settings'
-          : (toGoal > 0 ? 'to gain' : 'above goal'),
-      }),
-      stat({
-        label: 'Next review',
-        value: review.daysRemaining === null ? null : formatDayCount(review.daysRemaining),
-        foot: review.daysRemaining === null
-          ? `Every ${review.intervalDays} days`
-          : (review.isOverdue ? 'Review is due' : `Due ${relativeDay(review.dueDate)}`),
-      }),
+    kpiBoard(k, { units, compact: true }),
+    el('div', { style: { marginTop: 'var(--s-5)' } }, [
+      sectionHead("Coach's read", { action: 'All metrics', onAction: () => go('progress') }),
+      coachRead(k.flags, { limit: 3 }),
     ]),
-    rate
-      ? el('p.t-caption.t-faint', {
-          text: leanBulkVerdict(rate),
-          style: { marginTop: 'var(--s-2)', padding: '0 var(--s-1)' },
-        })
-      : null,
   ]);
-}
-
-function leanBulkVerdict(rate) {
-  const perWeek = `${trimNumber(rate.kgPerWeek, 2)} kg/week`;
-  return `Weight trend: ${perWeek}. For recomp / a mild cut, compare waist and working-set strength too.`;
 }
 
 /* --- Latest PR --------------------------------------------------------- */
@@ -545,6 +476,7 @@ function recentWorkouts() {
 function coachNotesCard() {
   const notes = notesService.getHighlightNotes(3);
   const total = notesService.countActive();
+  if (!notes.length) return null;
 
   return el('section', {}, [
     sectionHead('Coach notes', {

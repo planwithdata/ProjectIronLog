@@ -23,6 +23,7 @@ import { mountToastHost } from '../components/toast.js';
 import * as pwa from './services/pwa-service.js';
 import { UPDATE_READY } from './services/pwa-service.js';
 import { openSheet } from '../components/sheet.js';
+import { installUnlock } from './services/audio-coach.js';
 
 
 /**
@@ -36,7 +37,7 @@ const PAGES = [
   { name: 'workout',  title: 'Workout',         load: () => import('./pages/workout.js') },
   { name: 'history',  title: 'History',         load: () => import('./pages/history.js') },
   { name: 'progress', title: 'Progress',        load: () => import('./pages/progress.js') },
-  { name: 'reports',  title: 'Reports',         load: () => import('./pages/reports.js') },
+  { name: 'reports',  title: 'Journal & reports', load: () => import('./pages/reports.js') },
   { name: 'notes',    title: 'Coach notes',     load: () => import('./pages/notes.js') },
   { name: 'photos',   title: 'Progress photos', load: () => import('./pages/photos.js') },
   { name: 'logs',     title: 'Logs',            load: () => import('./pages/logs.js') },
@@ -56,6 +57,9 @@ async function boot() {
     }
     settingsService.applyTheme();
     settingsService.watchSystemTheme();
+    // iOS only lets audio and speech start inside a user gesture; the first
+    // tap anywhere primes both so rest cues can play later on their own.
+    installUnlock();
 
     await programService.load();
 

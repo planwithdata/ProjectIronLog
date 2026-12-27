@@ -149,9 +149,9 @@ export const DELOAD_LOAD_FACTOR = 0.65;
 export function recommend(exercise, history = [], options = {}) {
   const plan = recommendWorking(exercise, history, options);
   if (!options.isDeload) return plan;
-  return { ...plan, targetRir: '3?4', reason: plan.weightKg === null
-    ? 'Deload: use a comfortable light load or easier variation, with 3?4 reps in reserve. Fewer working sets; avoid failure and intensity work.'
-    : `${plan.reason} Keep 3?4 reps in reserve; avoid failure and intensity work.` };
+  return { ...plan, targetRir: '3–4', reason: plan.weightKg === null
+    ? 'Deload: use a comfortable light load or easier variation, with 3–4 reps in reserve. Fewer working sets; avoid failure and intensity work.'
+    : `${plan.reason} Keep 3–4 reps in reserve; avoid failure and intensity work.` };
 }
 
 function recommendWorking(exercise, history = [], options = {}) {
@@ -185,7 +185,17 @@ function recommendWorking(exercise, history = [], options = {}) {
   // Only real, loaded sessions inform a recommendation. A deload week is a
   // deliberate step backwards, so treating it as the new baseline would
   // ratchet the whole program down every fifth week.
-  const working = history.filter((entry) => !entry.isDeload && completedSets(entry).length > 0);
+  const loaded = history.filter((entry) => !entry.isDeload && completedSets(entry).length > 0
+    // A session where a different movement was performed in this slot (Smith
+    // lunges for dumbbell lunges) is that movement's evidence, not this one's.
+    // Its numbers are on another scale, so they must not anchor this load.
+    && !(entry.substituted && entry.substitution?.comparableLoad !== true));
+  // A de-facto light session — a planned deload later confirmed as "normal",
+  // or a cut-short session well under the recent load — is not a baseline
+  // either. The real log has RDL at 80 kg, then two sets at 52.5 kg in a
+  // planned deload week marked "normal", then a target of 52.5 kg for the
+  // following full session. See `isLightSession`.
+  const working = loaded.filter((entry, index) => !isLightSession(entry, loaded.slice(index + 1), setCount));
   const last = working[0] ?? null;
 
   /* --- No history: the user chooses ----------------------------------- */
@@ -581,6 +591,45 @@ function holdReason({ exercise, last, lastWeight, range, repsFirst, baselineReps
  * Excluded performances remain in the history, remain visible in reports, and
  * still supply the current working load. They just do not vote on stalling.
  */
+/** How far under the recent working load a session must be to read as light. */
+export const LIGHT_SESSION_RATIO = 0.85;
+/** How far back the reference session may be, in days. */
+export const LIGHT_SESSION_LOOKBACK_DAYS = 42;
+
+/**
+ * Is this performance a light session that should not anchor the next one?
+ *
+ * Both conditions are required, so an ordinary deliberate drop in load — a
+ * stall deload of 10%, or choosing to reset a lift — is still respected:
+ *
+ *   1. its repeatable load is under 85% of the most recent older session on
+ *      the same machine/movement (within six weeks), AND
+ *   2. it shows the shape of a deload: it was *planned* as one, or fewer
+ *      working sets were completed than prescribed.
+ *
+ * Pure. `older` is the rest of the history, newest first.
+ */
+export function isLightSession(entry, older = [], setCount = null) {
+  const load = repeatableLoad(entry);
+  if (!load) return false;
+  const key = contextKey(entry);
+  const reference = older.find((item) =>
+    contextKey(item) === key
+    && completedSets(item).length > 0
+    && daysBetweenKeys(item.date, entry.date) <= LIGHT_SESSION_LOOKBACK_DAYS);
+  const referenceLoad = reference ? repeatableLoad(reference) : null;
+  if (!referenceLoad || load >= referenceLoad * LIGHT_SESSION_RATIO) return false;
+
+  const done = completedSets(entry).length;
+  const short = entry.incomplete === true || (setCount !== null && done < setCount);
+  return Boolean(entry.plannedDeload) || short;
+}
+
+function daysBetweenKeys(a, b) {
+  if (!a || !b) return Infinity;
+  return Math.abs(Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000;
+}
+
 export function judgeableHistory(history = [], exercise = null) {
   return history.filter((entry) => {
     if (entry.painLimited) return false;

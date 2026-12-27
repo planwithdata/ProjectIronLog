@@ -23,7 +23,8 @@ import { APP_VERSION, BUILD_SESSION } from '../config.js';
 import * as pwa from '../services/pwa-service.js';
 import { IOS_INSTALL_STEPS } from '../services/pwa-service.js';
 import { sectionHead } from '../../components/stat.js';
-import { openSheet } from '../../components/sheet.js';
+import { openSheet, confirmSheet } from '../../components/sheet.js';
+import * as audioCoach from '../services/audio-coach.js';
 
 const THEME_LABELS = { dark: 'Dark', light: 'Light', system: 'System' };
 
@@ -31,10 +32,147 @@ export function render() {
   return el('div.page.enter', {}, [
     installSection(),
     appearanceSection(),
+    audioSection(),
     trainingSection(),
+    customExercisesSection(),
     profileSection(),
     dataSection(),
     aboutSection(),
+  ]);
+}
+
+/* --- Audio coach ---------------------------------------------------------
+   Rest-timer cues for headphones: tones at chosen marks, an optional voice,
+   a 3-2-1 countdown and a spoken "Go" naming the next set.
+   ====================================================================== */
+
+function audioSection() {
+  const a = audioCoach.getAudioSettings();
+  const support = audioCoach.isSupported();
+  const save = async (key, value, { reload = false } = {}) => {
+    await settingsService.set(key, value);
+    if (key === 'audioCues' && value) audioCoach.unlock();
+    toast('Saved', 'success');
+    if (reload) refresh();
+  };
+  const toggle = (key, label, help, { reload = false } = {}) => el('div.field', {}, [
+    el('span.field__label', { text: label }),
+    segmented({
+      name: label,
+      options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+      value: a[key] ? 'on' : 'off',
+      onChange: (next) => save(key, next === 'on', { reload }),
+    }),
+    help ? el('span.t-caption.t-faint', { text: help }) : null,
+  ]);
+
+  const POINTS = [60, 30, 15, 10, 5];
+  const points = new Set(a.audioCuePoints);
+  const pointChips = POINTS.map((seconds) => el('button.chip', {
+    type: 'button',
+    text: `${seconds}s`,
+    'aria-pressed': points.has(seconds) ? 'true' : 'false',
+    on: {
+      click: async (event) => {
+        if (points.has(seconds)) points.delete(seconds); else points.add(seconds);
+        event.currentTarget.setAttribute('aria-pressed', points.has(seconds) ? 'true' : 'false');
+        await settingsService.set('audioCuePoints', [...points].sort((x, y) => y - x));
+      },
+    },
+  }));
+
+  const volume = el('input', {
+    type: 'range', min: '0', max: '1', step: '0.05',
+    value: String(a.audioVolume),
+    'aria-label': 'Cue volume',
+    style: { width: '100%', accentColor: 'var(--c-accent)' },
+  });
+  volume.addEventListener('change', async () => {
+    await settingsService.set('audioVolume', Number(volume.value));
+    audioCoach.sounds.chime();
+  });
+
+  const voiceSelect = el('select.input', { 'aria-label': 'Voice' });
+  const fillVoices = () => {
+    const voices = audioCoach.listVoices();
+    voiceSelect.replaceChildren(
+      el('option', { value: '', text: 'Automatic (best English voice)' }),
+      ...voices.map((voice) => el('option', { value: voice.name, text: `${voice.name} · ${voice.lang}` })),
+    );
+    voiceSelect.value = a.audioVoiceName ?? '';
+  };
+  fillVoices();
+  if (support.voice) window.speechSynthesis.addEventListener?.('voiceschanged', fillVoices, { once: true });
+  voiceSelect.addEventListener('change', () => save('audioVoiceName', voiceSelect.value));
+
+  return el('section', {}, [
+    sectionHead('Audio coach'),
+    el('p.t-caption.t-faint', {
+      text: 'Rest-timer cues in your headphones: a chime at the marks you pick, a voice that says how long is left, a 3-2-1 and "Go: next exercise, set 2".',
+      style: { marginBottom: 'var(--s-3)', padding: '0 var(--s-1)' },
+    }),
+    el('div.card.stack', { style: { gap: 'var(--s-4)' } }, [
+      toggle('audioCues', 'Rest cues', support.audio ? null : 'This browser has no Web Audio; only vibration will work.', { reload: true }),
+      a.audioCues ? el('div.field', {}, [
+        el('span.field__label', { text: 'Cue at' }),
+        el('div.chip-row', {}, pointChips),
+        el('span.t-caption.t-faint', { text: 'Seconds left. 30 and 10 are the default.' }),
+      ]) : null,
+      a.audioCues ? toggle('audioVoice', 'Spoken cues', support.voice ? '"30 seconds", "Get ready: Incline press, set 3", "Go".' : 'Speech is not available in this browser.') : null,
+      a.audioCues ? toggle('audioCountdown', '3-2-1 countdown', 'Ticks over the last three seconds.') : null,
+      a.audioCues && a.audioVoice && support.voice ? el('div.field', {}, [el('span.field__label', { text: 'Voice' }), voiceSelect]) : null,
+      a.audioCues ? el('div.field', {}, [el('span.field__label', { text: 'Volume' }), volume]) : null,
+      toggle('keepScreenOn', 'Keep screen on during a workout',
+        support.wakeLock ? 'Recommended on iPhone: cues are most reliable while the screen is on.' : 'Not supported in this browser.'),
+      a.audioCues ? toggle('audioKeepAlive', 'Cues with the screen locked (beta)',
+        'Plays inaudible audio so iOS keeps the app awake. This pauses Spotify / Apple Music on iPhone, so leave it off if you train with music and use "Keep screen on" instead.') : null,
+      el('button.btn.btn--tinted.btn--block', {
+        type: 'button',
+        on: { click: () => { audioCoach.unlock(); audioCoach.test(); } },
+      }, [icon('volume', { className: 'btn__icon' }), el('span', { text: 'Test with headphones' })]),
+    ].filter(Boolean)),
+  ]);
+}
+
+/* --- Custom exercises ---------------------------------------------------- */
+
+function customExercisesSection() {
+  const items = programService.getCustomExercises();
+  if (!items.length) return null;
+  return el('section', {}, [
+    sectionHead('Your exercises'),
+    el('p.t-caption.t-faint', {
+      text: "Created from a workout's Swap sheet. They keep their own history and travel with your backups.",
+      style: { marginBottom: 'var(--s-3)', padding: '0 var(--s-1)' },
+    }),
+    el('div.list', {}, items.map((item) => el('div.list__row', {}, [
+      el('div.list__icon', {}, [icon('dumbbell')]),
+      el('div.list__body', {}, [
+        el('div.list__title', { text: item.name }),
+        el('div.list__sub', {
+          text: [
+            programService.CUSTOM_EQUIPMENT.find((e) => e.id === item.equipment)?.label ?? item.equipment,
+            item.substituteFor ? `for ${programService.getExercise(item.substituteFor)?.name ?? item.substituteFor}` : null,
+          ].filter(Boolean).join(' · '),
+        }),
+      ]),
+      el('button.btn.btn--ghost.btn--sm', {
+        type: 'button',
+        text: 'Remove',
+        on: {
+          click: async () => {
+            const ok = await confirmSheet({
+              title: `Remove ${item.name}?`,
+              text: 'It disappears from the Swap list. Sessions already logged with it keep their sets.',
+              confirmLabel: 'Remove', danger: true,
+            });
+            if (!ok) return;
+            await programService.deleteCustomExercise(item.id);
+            refresh();
+          },
+        },
+      }),
+    ]))),
   ]);
 }
 

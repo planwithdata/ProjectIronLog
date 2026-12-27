@@ -16,6 +16,8 @@ import { on } from '../js/core/events.js';
 import { formatClock } from '../js/core/format.js';
 import * as restTimer from '../js/services/rest-timer.js';
 import { REST_TICK } from '../js/services/rest-timer.js';
+import * as audioCoach from '../js/services/audio-coach.js';
+import * as settingsService from '../js/services/settings-service.js';
 
 /**
  * Mount the bar into a container.
@@ -25,6 +27,29 @@ export function mountRestBar(parent) {
   const clock = el('span.rest-bar__clock.tnum', { text: '0:00' });
   const label = el('span.rest-bar__label.t-truncate', { text: '' });
   const fill = el('div.bar__fill');
+  const next = el('div.rest-bar__next', { hidden: true });
+
+  // One-tap mute for the headphone cues, without a trip to Settings.
+  const soundOn = () => audioCoach.getAudioSettings().audioCues;
+  const sound = el('button.btn.btn--sm.btn--ghost.rest-bar__sound', {
+    type: 'button',
+    on: {
+      click: async () => {
+        const enable = !soundOn();
+        await settingsService.set('audioCues', enable);
+        if (enable) audioCoach.unlock();
+        else audioCoach.onRestStop();
+        paintSound();
+      },
+    },
+  });
+  const paintSound = () => {
+    const onNow = soundOn();
+    sound.replaceChildren(icon(onNow ? 'volume' : 'mute', { size: 17 }));
+    sound.setAttribute('aria-pressed', onNow ? 'true' : 'false');
+    sound.setAttribute('aria-label', onNow ? 'Mute rest cues' : 'Turn rest cues on');
+  };
+  paintSound();
 
   const bar = el('div.rest-bar', {
     role: 'timer',
@@ -39,6 +64,7 @@ export function mountRestBar(parent) {
         clock,
         label,
         el('span.spacer'),
+        sound,
         el('button.btn.btn--sm.btn--ghost', {
           type: 'button',
           text: '+30s',
@@ -53,6 +79,7 @@ export function mountRestBar(parent) {
         }),
       ]),
       el('div.bar', { style: { marginTop: '8px' } }, [fill]),
+      next,
     ]),
   ]);
 
@@ -67,6 +94,9 @@ export function mountRestBar(parent) {
     clock.textContent = formatClock(state.remaining);
     label.textContent = state.label ? `· ${state.label}` : '';
     fill.style.width = `${state.percent}%`;
+    const up = audioCoach.getNextUp();
+    next.hidden = !up;
+    if (up) next.textContent = `Next: ${up.name}${up.setNumber ? ` · set ${up.setNumber}` : ''}`;
 
     // Colour shifts as the interval runs out, so a glance is enough.
     const nearlyDone = state.remaining <= 10;

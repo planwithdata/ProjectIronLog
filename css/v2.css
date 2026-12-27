@@ -1,0 +1,400 @@
+/* ==========================================================================
+   v2.css — IronLog 2.0 visual layer
+   --------------------------------------------------------------------------
+   Loaded last. Refines the existing components (cards, buttons, tab bar,
+   set rows, rest bar) and styles the new 2.0 pieces (KPI board, coach's
+   read, workout session bar, exercise toolbar, notes, swap sheet).
+   Reads tokens only; light mode is still a token override.
+   ========================================================================== */
+
+/* --- Canvas ------------------------------------------------------------ */
+
+body {
+  background:
+    radial-gradient(120% 60% at 100% -10%, color-mix(in srgb, var(--c-brand-1) 16%, transparent) 0%, transparent 60%),
+    radial-gradient(90% 50% at -10% 0%, color-mix(in srgb, var(--c-brand-2) 10%, transparent) 0%, transparent 55%),
+    var(--c-bg);
+  background-attachment: fixed;
+  font-feature-settings: "cv11", "ss01";
+}
+
+.t-hero, .t-title-1, .t-title-2, .hero__title, .app-header__title {
+  font-family: var(--font-display);
+}
+
+.app-header { background: color-mix(in srgb, var(--c-bg) 60%, transparent); }
+.app-header__title { font-size: 1.375rem; letter-spacing: -0.02em; }
+
+/* --- Cards -------------------------------------------------------------- */
+
+.card {
+  background: var(--g-surface), var(--c-surface-1);
+  border-color: var(--c-hairline);
+  border-radius: var(--r-xl);
+}
+
+.hero {
+  background: var(--g-glow), var(--g-surface), var(--c-surface-2);
+  border: 1px solid color-mix(in srgb, var(--c-brand-1) 28%, var(--c-hairline));
+  box-shadow: 0 20px 50px -24px color-mix(in srgb, var(--c-brand-1) 55%, transparent), var(--shadow-md);
+}
+.hero::after { display: none; }
+
+/* --- Buttons ------------------------------------------------------------ */
+
+.btn--primary {
+  background: var(--g-brand);
+  border: 0;
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--c-brand-1) 80%, transparent);
+}
+.btn--primary:active { filter: brightness(0.94); }
+.btn--tinted { background: var(--c-accent-dim); color: var(--c-accent); }
+.btn { border-radius: var(--r-md); }
+.btn--lg { border-radius: var(--r-lg); }
+
+/* --- Pills -------------------------------------------------------------- */
+
+.pill { border-radius: var(--r-pill); }
+
+/* --- Tab bar: a floating dock on phones -------------------------------- */
+
+@media (max-width: 1023.98px) {
+  .tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-top: 0;
+    padding: 0 var(--s-3) calc(var(--safe-bottom) + var(--s-2));
+    pointer-events: none;
+  }
+  .tabbar__inner {
+    pointer-events: auto;
+    max-width: 520px;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--c-surface-2) 78%, transparent);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
+    border: 1px solid var(--c-hairline-firm);
+    box-shadow: var(--shadow-lg);
+    padding: 4px;
+  }
+  .tab { min-height: 54px; border-radius: 20px; gap: 2px; }
+  .tab__icon { width: 24px; height: 24px; }
+  .tab[aria-current="page"] {
+    color: var(--c-text);
+    background: color-mix(in srgb, var(--c-brand-1) 22%, transparent);
+  }
+  .tab[aria-current="page"] .tab__icon { stroke: var(--c-accent); }
+  .page { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--s-12)); }
+  .rest-bar { bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--s-4)); }
+}
+
+/* --- Sections ----------------------------------------------------------- */
+
+.t-overline { letter-spacing: 0.08em; }
+
+/* ======================================================================
+   KPI board
+   ====================================================================== */
+
+.kpi-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+
+@media (min-width: 640px) {
+  .kpi-board { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--g-surface), var(--c-surface-1);
+  border: 1px solid var(--c-hairline);
+  overflow: hidden;
+}
+
+.kpi::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--kpi-tone, var(--c-hairline-firm));
+  opacity: 0.9;
+}
+
+.kpi[data-tone="good"]  { --kpi-tone: var(--c-success); }
+.kpi[data-tone="warn"]  { --kpi-tone: var(--c-warning); }
+.kpi[data-tone="bad"]   { --kpi-tone: var(--c-danger); }
+.kpi[data-tone="info"]  { --kpi-tone: var(--c-accent); }
+
+.kpi__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-caption);
+  font-weight: var(--w-semibold);
+  color: var(--c-text-3);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.kpi__value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: var(--w-bold);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi__unit { font-size: var(--t-subhead); font-weight: var(--w-semibold); color: var(--c-text-2); letter-spacing: 0; }
+
+.kpi__delta {
+  font-size: var(--t-caption);
+  font-weight: var(--w-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.kpi__delta--up { color: var(--c-success); }
+.kpi__delta--down { color: var(--c-danger); }
+.kpi__delta--flat { color: var(--c-text-3); }
+
+.kpi__foot { font-size: var(--t-caption); color: var(--c-text-2); line-height: var(--lh-snug); }
+
+.kpi__spark { width: 100%; height: 30px; display: block; margin-top: 2px; }
+.kpi__spark path.line { fill: none; stroke: var(--kpi-tone, var(--c-accent)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kpi__spark path.area { fill: var(--kpi-tone, var(--c-accent)); opacity: 0.12; }
+.kpi__spark rect { fill: var(--kpi-tone, var(--c-accent)); opacity: 0.85; }
+.kpi__spark rect.is-dim { opacity: 0.28; }
+.kpi__spark line.ref { stroke: var(--c-text-3); stroke-dasharray: 3 3; stroke-width: 1; }
+
+.kpi--wide { grid-column: 1 / -1; }
+
+/* Muscle-volume bars inside a wide KPI */
+.muscle-bars { display: grid; gap: 8px; margin-top: var(--s-2); }
+.muscle-bar { display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: var(--s-2); font-size: var(--t-footnote); }
+.muscle-bar__name { color: var(--c-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.muscle-bar__track { position: relative; height: 10px; border-radius: 999px; background: var(--c-track); overflow: hidden; }
+.muscle-bar__zone { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--c-success) 18%, transparent); }
+.muscle-bar__fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--c-accent); }
+.muscle-bar[data-zone="low"] .muscle-bar__fill { background: var(--c-warning); }
+.muscle-bar[data-zone="high"] .muscle-bar__fill { background: var(--c-danger); }
+.muscle-bar[data-zone="ok"] .muscle-bar__fill { background: var(--c-success); }
+.muscle-bar__val { text-align: right; font-variant-numeric: tabular-nums; font-weight: var(--w-semibold); }
+
+.kpi-legend { display: flex; gap: var(--s-3); flex-wrap: wrap; margin-top: var(--s-2); font-size: var(--t-micro); color: var(--c-text-3); }
+.kpi-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+
+/* ======================================================================
+   Coach's read — actionable flags
+   ====================================================================== */
+
+.coach-read { display: grid; gap: var(--s-2); }
+
+.coach-flag {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: var(--s-3);
+  align-items: start;
+  padding: var(--s-3) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-hairline);
+}
+.coach-flag__icon {
+  display: grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 9px;
+  background: var(--c-accent-dim); color: var(--c-accent);
+}
+.coach-flag[data-tone="bad"] .coach-flag__icon { background: var(--c-danger-dim); color: var(--c-danger); }
+.coach-flag[data-tone="warn"] .coach-flag__icon { background: var(--c-warning-dim); color: var(--c-warning); }
+.coach-flag[data-tone="good"] .coach-flag__icon { background: var(--c-success-dim); color: var(--c-success); }
+.coach-flag__title { font-size: var(--t-subhead); font-weight: var(--w-semibold); line-height: var(--lh-snug); }
+.coach-flag__text { font-size: var(--t-footnote); color: var(--c-text-2); margin-top: 2px; line-height: var(--lh-snug); }
+
+/* Default look for every dom.icon() SVG. Zero specificity (:where), so any
+   component rule still wins; it only catches containers that never styled
+   their icons and would otherwise draw them as solid black shapes. */
+:where(svg[focusable="false"]) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.note__meta { display: block; }
+/* <dialog> takes the UA's CanvasText colour, not the page's; untinted sheet
+   text (the title) went near-black on the dark panel. */
+.sheet { color: var(--c-text); }
+
+/* ======================================================================
+   Workout — session bar, compact exercise cards, toolbar, notes
+   ====================================================================== */
+
+.session-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: calc(var(--s-5) * -1) calc(var(--gutter) * -1) 0;
+  padding: var(--s-3) var(--gutter);
+  background: color-mix(in srgb, var(--c-bg) 80%, transparent);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  border-bottom: 1px solid var(--c-hairline);
+}
+.session-bar__row { display: flex; align-items: center; gap: var(--s-3); }
+.session-bar__clock { font-family: var(--font-display); font-size: var(--t-title-3); font-weight: var(--w-bold); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.session-bar__meta { font-size: var(--t-caption); color: var(--c-text-3); }
+.session-bar__track { margin-top: var(--s-2); height: 4px; border-radius: 999px; background: var(--c-track); overflow: hidden; }
+.session-bar__fill { height: 100%; background: var(--g-brand); border-radius: inherit; transition: width var(--dur-slow) var(--ease-standard); }
+
+.ex-card__order {
+  background: var(--g-brand);
+  color: #fff;
+}
+.ex-card--done .ex-card__order { background: var(--c-success-fill); }
+.ex-card--done { border-color: color-mix(in srgb, var(--c-success) 35%, var(--c-hairline)); }
+
+.ex-toolbar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: var(--s-3);
+}
+.ex-toolbar .tag-btn { min-height: 34px; }
+.tag-btn[data-has="true"] { color: var(--c-accent); border-color: color-mix(in srgb, var(--c-accent) 45%, transparent); background: var(--c-accent-dim); }
+
+.pinned-note, .entry-note, .last-note {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+  margin-top: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  font-size: var(--t-footnote);
+  line-height: var(--lh-snug);
+}
+.pinned-note { background: var(--c-pr-dim); color: var(--c-text); border: 1px solid color-mix(in srgb, var(--c-pr) 30%, transparent); }
+.pinned-note svg { color: var(--c-pr); flex: 0 0 auto; margin-top: 2px; }
+.entry-note { background: var(--c-accent-dim); border: 1px solid color-mix(in srgb, var(--c-accent) 30%, transparent); }
+.entry-note svg { color: var(--c-accent); flex: 0 0 auto; margin-top: 2px; }
+.last-note { background: var(--c-surface-2); color: var(--c-text-2); border: 1px dashed var(--c-hairline-firm); }
+.last-note svg { flex: 0 0 auto; margin-top: 2px; }
+.entry-note button, .pinned-note button { margin-left: auto; color: var(--c-text-3); font-size: var(--t-caption); }
+
+details.ex-more { margin-top: var(--s-3); }
+details.ex-more > summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-footnote);
+  font-weight: var(--w-semibold);
+  color: var(--c-accent);
+  min-height: 32px;
+}
+details.ex-more > summary::-webkit-details-marker { display: none; }
+details.ex-more > summary::before { content: "▸"; transition: transform var(--dur-fast) var(--ease-standard); }
+details.ex-more[open] > summary::before { transform: rotate(90deg); }
+
+/* Chips used in the note sheet */
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s-2); }
+.chip {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--c-hairline-firm);
+  background: var(--c-surface-3);
+  color: var(--c-text);
+  font-size: var(--t-footnote);
+  font-weight: var(--w-medium);
+}
+.chip[aria-pressed="true"] { background: var(--c-accent-dim); color: var(--c-accent); border-color: var(--c-accent); }
+
+textarea.input { min-height: 96px; resize: vertical; line-height: var(--lh-normal); padding-top: 10px; }
+
+/* Feel rating */
+.rating { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: var(--s-2); }
+.rating button {
+  display: grid; place-items: center; gap: 2px;
+  min-height: 58px; border-radius: var(--r-md);
+  background: var(--c-surface-3); border: 1px solid var(--c-hairline);
+  font-size: 1.4rem;
+}
+.rating button span { font-size: var(--t-micro); color: var(--c-text-3); }
+.rating button[aria-pressed="true"] { background: var(--c-accent-dim); border-color: var(--c-accent); }
+
+/* Set rows: completed rows glow green */
+.set-row--done { background: color-mix(in srgb, var(--c-success) 9%, transparent); }
+.set-row__check[aria-pressed="true"], .set-row--done .set-row__check {
+  background: var(--c-success-fill);
+  border-color: transparent;
+  color: #fff;
+}
+
+/* --- Rest bar 2.0 ------------------------------------------------------- */
+
+.rest-bar__body {
+  background: color-mix(in srgb, var(--c-surface-3) 88%, transparent);
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--c-brand-1) 35%, var(--c-hairline-firm));
+  box-shadow: 0 18px 40px -14px color-mix(in srgb, var(--c-brand-1) 50%, transparent), var(--shadow-lg);
+}
+.rest-bar__clock { font-family: var(--font-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.rest-bar .bar__fill { background: var(--g-brand); }
+.rest-bar[data-urgent="true"] .rest-bar__body { border-color: color-mix(in srgb, var(--c-warning) 55%, transparent); }
+.rest-bar__sound { color: var(--c-text-3); }
+.rest-bar__sound[aria-pressed="true"] { color: var(--c-accent); }
+.rest-bar__next { font-size: var(--t-caption); color: var(--c-text-3); margin-top: 6px; }
+
+/* --- Swap sheet --------------------------------------------------------- */
+
+.swap-group { margin-top: var(--s-4); }
+.swap-group:first-child { margin-top: 0; }
+.swap-form { display: grid; gap: var(--s-3); }
+.swap-equip { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* --- History notes ------------------------------------------------------ */
+
+.session-note {
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-hairline);
+  font-size: var(--t-subhead);
+  line-height: var(--lh-normal);
+}
+
+/* --- Week strip (home) -------------------------------------------------- */
+
+.week-dots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: var(--s-3); }
+.week-dot { display: grid; justify-items: center; gap: 4px; font-size: var(--t-micro); color: var(--c-text-3); font-weight: var(--w-semibold); }
+.week-dot i {
+  width: 30px; height: 30px; border-radius: 10px;
+  display: grid; place-items: center; font-style: normal;
+  background: var(--c-surface-3); border: 1px solid var(--c-hairline);
+  color: var(--c-text-3); font-size: var(--t-caption);
+}
+.week-dot[data-state="done"] i { background: var(--g-brand); color: #fff; border-color: transparent; }
+.week-dot[data-state="today"] i { border-color: var(--c-accent); color: var(--c-accent); }
+.week-dot[data-state="rest"] i { opacity: 0.5; }
+.week-dot[data-state="missed"] i { border-style: dashed; border-color: color-mix(in srgb, var(--c-warning) 55%, transparent); color: var(--c-warning); }
+
+/* Reduced motion keeps everything static */
+@media (prefers-reduced-motion: reduce) {
+  .session-bar__fill { transition: none; }
+}

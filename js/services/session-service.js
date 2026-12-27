@@ -163,6 +163,10 @@ export function getExerciseHistory(exerciseId, limit = 10) {
       waveWeek: session.waveWeek ?? null,
       dayId: session.dayId,
       isDeload: session.isDeload,
+      // Whether the calendar planned this as a deload, whatever was actually
+      // performed. Lets the engine recognise a de-facto light session that was
+      // later confirmed as "normal" so it does not become the next baseline.
+      plannedDeload: Boolean(session.plannedDeload),
       schedule: getSchedule(session),
       targetWeightKg: entry.targetWeightKg ?? null,
       plannedAction: entry.plannedAction ?? null,
@@ -582,21 +586,63 @@ export function getKnownContexts(exerciseId) {
  */
 export async function substituteEntry(sessionId, exerciseId, substituteId) {
   const exercise = programService.getExercise(exerciseId);
+  // A declared stand-in carries the program's own wording and comparability.
+  // Anything else must still resolve to a definition that knows what its
+  // numbers mean — a custom movement or another program exercise — so a
+  // substitution is never a bare slug. Those never compare loads with the slot.
   const option = programService.getSubstitution(exercise, substituteId);
-  if (!option) {
-    throw new Error('That is not a substitution this exercise offers.');
-  }
   const performed = programService.getExercise(substituteId);
+  if (!option && !performed) {
+    throw new Error('That exercise is not known. Create it as a custom exercise first.');
+  }
+  if (substituteId === exerciseId) return clearSubstitution(sessionId, exerciseId);
 
   return patchEntry(sessionId, exerciseId, (entry) => ({
     ...entry,
     substitution: {
       performedId: substituteId,
-      label: option.label ?? performed?.name ?? substituteId,
-      comparableLoad: programService.substitutionComparesLoad(option),
-      note: option.note ?? null,
+      label: option?.label ?? performed?.name ?? substituteId,
+      comparableLoad: option ? programService.substitutionComparesLoad(option) : false,
+      note: option?.note ?? null,
+      custom: programService.isCustomExercise(substituteId) || undefined,
       loggedAt: new Date().toISOString(),
     },
+  }));
+}
+
+/**
+ * Re-seed the unlogged rows of an entry from a fresh recommendation for the
+ * movement actually being performed. Used straight after a swap: a Smith
+ * machine lunge should not be pre-filled with the dumbbell lunge's 54 kg.
+ * Logged sets are never touched.
+ */
+export async function reseedForPerformed(sessionId, exerciseId) {
+  const session = getSessionById(sessionId);
+  const entry = session?.entries.find((item) => item.exerciseId === exerciseId);
+  if (!entry) return null;
+  const performedId = entry.substitution?.performedId ?? exerciseId;
+  const performed = programService.getExercise(performedId);
+  if (!performed) return null;
+
+  const wave = { isDeload: Boolean(session.isDeload) };
+  const setCount = entry.sets.length || performed.sets;
+  const history = getExerciseHistory(performedId, Infinity)
+    .filter((item) => item.sessionId !== sessionId);
+  const plan = recommend(performed, history, {
+    isDeload: wave.isDeload,
+    setCount,
+    loadPrefs: trainingPrefs.getLoadPrefs(),
+    contextKey: contextKey({ context: entry.context ?? null, substitution: entry.substitution ?? null }),
+  });
+
+  return patchEntry(sessionId, exerciseId, (current) => ({
+    ...current,
+    swapPlan: { weightKg: plan.weightKg, perSetReps: plan.perSetReps, reason: plan.reason, action: plan.action },
+    sets: current.sets.map((set, index) => set.completed ? set : {
+      ...set,
+      weightKg: plan.weightKg,
+      reps: plan.perSetReps[index] ?? set.reps,
+    }),
   }));
 }
 
@@ -639,6 +685,43 @@ export async function setTopSet(sessionId, exerciseId, setIndex, isTop) {
 }
 
 /** Patch one entry of an in-progress session. */
+/* --- Notes ---------------------------------------------------------------
+   Three scopes, because they answer three different questions:
+     entry.notes      what happened to this exercise today ("smith machine,
+                      the dumbbells were taken") — travels with the session
+     session.notes    how the whole workout went, plus a 1-5 feel rating
+     exerciseNotes    a pinned setup note that shows every time ("seat 4,
+                      pin 6") — see exercise-notes-service.js
+   ====================================================================== */
+
+export async function setEntryNote(sessionId, exerciseId, text) {
+  return patchEntry(sessionId, exerciseId, (entry) => ({
+    ...entry,
+    notes: String(text ?? '').trim(),
+  }));
+}
+
+/** Free-text note and/or 1–5 feel rating for a whole session. */
+export async function setSessionNote(sessionId, { notes, rating } = {}) {
+  const session = getSessionById(sessionId);
+  if (!session) throw new Error('That session no longer exists.');
+  const patch = {};
+  if (notes !== undefined) patch.notes = String(notes ?? '').trim();
+  if (rating !== undefined) patch.rating = rating === null ? null : Math.max(1, Math.min(5, Math.round(Number(rating))));
+  return db.replaceById(COLLECTIONS.SESSIONS, sessionId, patch);
+}
+
+/** The most recent non-empty note logged against an exercise, if any. */
+export function getLastEntryNote(exerciseId, { excludeSessionId = null } = {}) {
+  for (const session of getCompletedSessions()) {
+    if (session.id === excludeSessionId) continue;
+    const entry = session.entries.find((item) => item.exerciseId === exerciseId
+      || item.substitution?.performedId === exerciseId);
+    if (entry?.notes) return { text: entry.notes, date: session.date, sessionId: session.id };
+  }
+  return null;
+}
+
 export async function updateEntry(sessionId, exerciseId, patch) {
   const session = getSessionById(sessionId);
   if (!session) throw new Error('That session no longer exists.');

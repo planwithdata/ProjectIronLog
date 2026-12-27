@@ -52,6 +52,15 @@ export const COLLECTIONS = {
   PERSONAL_RECORDS: 'personalRecords', // derived PR cache, keyed by exercise
   REVIEWS:      'reviews',        // generated two-week reviews
   TRAINING:     'trainingPrefs',  // how this user trains — see engine/set-model.js
+  /**
+   * Added in 2.0 WITHOUT a schema bump, deliberately. A new collection that
+   * defaults to empty needs no migration: `importAll` fills any collection a
+   * backup lacks with its default, so a v4 backup from before 2.0 restores
+   * into this build unchanged, and a 2.0 backup still restores into 1.9
+   * (which ignores collections it does not know).
+   */
+  CUSTOM_EXERCISES: 'customExercises', // user-created movements (e.g. Smith machine lunge)
+  EXERCISE_NOTES:   'exerciseNotes',   // pinned per-exercise setup notes, keyed by exercise id
 };
 
 const DEFAULTS = {
@@ -91,6 +100,8 @@ const DEFAULTS = {
   [COLLECTIONS.PERSONAL_RECORDS]:  () => ({}),
   [COLLECTIONS.REVIEWS]:           () => [],
   [COLLECTIONS.TRAINING]:          () => defaultTrainingPrefs(),
+  [COLLECTIONS.CUSTOM_EXERCISES]:  () => [],
+  [COLLECTIONS.EXERCISE_NOTES]:    () => ({}),
 };
 
 /**

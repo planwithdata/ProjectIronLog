@@ -23,7 +23,7 @@
  * service worker runs outside the module graph and cannot import it.
  */
 
-const CACHE_VERSION = 'v1.9.5';
+const CACHE_VERSION = 'v2.0.0';
 const CACHE_NAME = `ironlog-${CACHE_VERSION}`;
 
 /**
@@ -50,6 +50,7 @@ const PRECACHE = [
   './css/workout.css',
   './css/charts.css',
   './css/reports.css',
+  './css/v2.css',
 
   './js/app.js',
   './js/config.js',
@@ -64,6 +65,7 @@ const PRECACHE = [
   './js/engine/one-rep-max.js',
   './js/engine/analytics.js',
   './js/engine/insights.js',
+  './js/engine/kpis.js',
   './js/engine/context.js',
   './js/engine/review.js',
   './js/services/storage-adapter.js',
@@ -75,6 +77,9 @@ const PRECACHE = [
   './js/services/reminder-service.js',
   './js/services/body-service.js',
   './js/services/notes-service.js',
+  './js/services/kpi-service.js',
+  './js/services/audio-coach.js',
+  './js/services/exercise-notes-service.js',
   './js/services/session-service.js',
   './js/services/pr-service.js',
   './js/services/rest-timer.js',
@@ -107,6 +112,8 @@ const PRECACHE = [
   './components/intensity-block.js',
   './components/weight-entry.js',
   './components/rest-bar.js',
+  './components/kpi-board.js',
+  './components/workout-tools.js',
   './components/sheet.js',
   './components/chart-card.js',
 

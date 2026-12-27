@@ -4,6 +4,53 @@ All notable changes to Project IronLog. Follows [Semantic Versioning](https://se
 
 ---
 
+## [2.0.0] — 2026-12-28 — Coach KPIs, any-exercise swaps, notes, headphone rest cues, new look
+
+Additive on the data side: two new collections (`customExercises`,
+`exerciseNotes`) that `importAll` fills with defaults, so the schema stays at
+v4 and any earlier v4 backup (e.g. `ironlog-backup-2026-12-28.json`) still
+restores the app to exactly that state in one upload.
+
+### Fixed
+- **A light or deload session no longer becomes the next baseline.** A session
+  below 85% of the previous same-context load within 42 days that was a planned
+  deload, incomplete or short on sets is skipped when choosing the anchor
+  (`engine/progression.isLightSession`). A deliberate full-volume reset still counts.
+- **A swap no longer moves the planned exercise's target.** Non-comparable
+  substituted entries are excluded from the slot's progression.
+- Mojibake in the deload text and the October planning control.
+
+### Added
+- **KPI board** (`engine/kpis.js`, `services/kpi-service.js`, `components/kpi-board.js`):
+  strength trend (median like-for-like e1RM, 4 wk vs prior 4), sessions/week vs
+  plan, body-weight trend vs goal, weekly tonnage + acute:chronic ratio, target
+  hit rate, session length (outliers ignored), records in 30 days, and hard
+  sets per muscle per week against the 10–20 range.
+- **Coach's read**: ranked plain-English actions from the KPIs (body weight
+  moving away from goal, stalled lifts, missed sessions, stale weigh-ins,
+  skipped movements, long days, volume outside range).
+- **Swap anything**: program alternatives, your custom exercises, same-muscle
+  exercises from elsewhere in the program, or create a new one in the sheet.
+  The performed movement re-seeds its own targets from its own history.
+  `smith-machine-lunge` declared as a walking-lunge substitute.
+- **Notes**: per-exercise session notes with quick chips, pinned setup notes,
+  last session's note on today's card, a session note + 1–5 feel rating at
+  finish (editable in History).
+- **Audio coach** (`services/audio-coach.js`): chime at chosen marks (30 s and
+  10 s by default), spoken time left and "Go: next exercise, set n", 3-2-1,
+  scheduled on the audio clock, iOS audio-session handling, optional wake lock
+  and background keep-alive. Mute toggle and next-up line on the rest bar.
+- Sticky session bar (elapsed time, progress, Finish); home week strip.
+
+### Changed
+- New visual layer (`css/v2.css`, refreshed tokens), floating tab dock.
+- Tabs: Home · Workout · History · Progress · Journal (reports). Settings stays
+  on the header gear.
+- Workout cards: the how-to (illustration, loading convention, tempo, cues)
+  folds under "How to & setup".
+
+---
+
 ## [1.9.0] — 2026-09-02 — Repeatable loads, machine context, and analytics that answer something
 
 The release that stops the app reading a number and starts it reading a

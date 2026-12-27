@@ -241,7 +241,173 @@ export function getExercise(exerciseId) {
   return exerciseIndex.get(exerciseId)?.exercise
     ?? retiredIndex.get(exerciseId)
     ?? substituteIndex.get(exerciseId)
+    ?? getCustomExercise(exerciseId)
     ?? null;
+}
+
+/* --- Custom exercises ---------------------------------------------------
+   Movements the user creates on the gym floor: "Smith machine lunge" when the
+   dumbbells are taken. The program document still decides what is
+   *prescribed*; this only lets a performed movement have a name and a loading
+   convention without editing workouts.json. A custom movement is always
+   logged as a substitution in a planned slot, so the slot keeps its adherence
+   and the custom movement keeps its own load series (never compared with the
+   planned movement's numbers).
+   ====================================================================== */
+
+export const CUSTOM_PREFIX = 'custom-';
+
+/** Load conventions per equipment, mirroring what the program uses. */
+const EQUIPMENT_CONVENTIONS = {
+  dumbbell:        { loadType: 'per-hand', loadEntry: 'total-both' },
+  barbell:         { loadType: 'total', loadEntry: 'plates' },
+  'smith-machine': { loadType: 'total', loadEntry: 'plates' },
+  machine:         { loadType: 'total', loadEntry: 'machine' },
+  cable:           { loadType: 'total', loadEntry: 'machine' },
+  bodyweight:      { loadType: 'bodyweight-plus-added', loadEntry: 'bodyweight-plus-added' },
+  other:           { loadType: 'total', loadEntry: 'machine' },
+};
+
+export const CUSTOM_EQUIPMENT = [
+  { id: 'smith-machine', label: 'Smith machine' },
+  { id: 'dumbbell', label: 'Dumbbells' },
+  { id: 'barbell', label: 'Barbell' },
+  { id: 'machine', label: 'Machine' },
+  { id: 'cable', label: 'Cable' },
+  { id: 'bodyweight', label: 'Bodyweight' },
+  { id: 'other', label: 'Other' },
+];
+
+export function isCustomExercise(exerciseId) {
+  return typeof exerciseId === 'string' && exerciseId.startsWith(CUSTOM_PREFIX);
+}
+
+function customRecords() {
+  try {
+    return db.read(COLLECTIONS.CUSTOM_EXERCISES) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Resolve a stored custom record into a full exercise definition. Rep range,
+ * rest and progression are inherited from the slot it was created for, so the
+ * engine can prescribe it exactly like the planned movement — on its own
+ * numbers.
+ */
+function hydrateCustom(record) {
+  if (!record) return null;
+  const template = exerciseIndex.get(record.substituteFor)?.exercise
+    ?? retiredIndex.get(record.substituteFor)
+    ?? null;
+  const convention = EQUIPMENT_CONVENTIONS[record.equipment] ?? EQUIPMENT_CONVENTIONS.other;
+  const isMachine = convention.loadEntry === 'machine';
+
+  return {
+    id: record.id,
+    name: record.name,
+    custom: true,
+    substituteFor: record.substituteFor ?? null,
+    equipment: record.equipment ?? 'other',
+    loadType: convention.loadType,
+    loadEntry: convention.loadEntry,
+    category: template?.category ?? 'isolation',
+    primaryMuscles: record.primaryMuscles?.length ? record.primaryMuscles : (template?.primaryMuscles ?? []),
+    secondaryMuscles: template?.secondaryMuscles ?? [],
+    sets: template?.sets ?? 3,
+    reps: template?.reps ?? { min: 8, max: 12, perSide: false, label: '8-12' },
+    rest: template?.rest ?? { seconds: 90, label: '90 sec' },
+    progression: {
+      mode: convention.loadEntry === 'bodyweight-plus-added' ? 'reps-first' : 'weight',
+      increment: template?.progression?.increment ?? { min: 2, max: 2.5 },
+      label: template?.progression?.label ?? '+2-2.5 kg',
+    },
+    intensityTechniquesAllowed: template?.intensityTechniquesAllowed ?? false,
+    loadContext: isMachine ? { supported: true, machineLabel: 'Machine', note: 'The reading on this machine.' } : undefined,
+    cues: record.note ? [record.note] : [],
+    notes: record.note ?? '',
+  };
+}
+
+export function getCustomExercise(exerciseId) {
+  if (!isCustomExercise(exerciseId)) return null;
+  return hydrateCustom(customRecords().find((record) => record.id === exerciseId));
+}
+
+export function getCustomExercises() {
+  return customRecords().map(hydrateCustom).filter(Boolean);
+}
+
+/**
+ * Create (or reuse, by name) a custom movement for a planned slot.
+ * @returns the hydrated exercise
+ */
+export async function createCustomExercise({ name, equipment = 'other', substituteFor = null, note = '' }) {
+  const clean = String(name ?? '').trim().replace(/\s+/g, ' ');
+  if (!clean) throw new Error('Give the exercise a name.');
+  const existing = customRecords().find((record) =>
+    record.name.toLowerCase() === clean.toLowerCase() && record.equipment === equipment);
+  if (existing) return hydrateCustom(existing);
+
+  const base = clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'exercise';
+  let id = `${CUSTOM_PREFIX}${base}`;
+  const taken = new Set(customRecords().map((record) => record.id));
+  for (let n = 2; taken.has(id); n += 1) id = `${CUSTOM_PREFIX}${base}-${n}`;
+
+  const record = {
+    id, name: clean, equipment, substituteFor, note: String(note ?? '').trim(),
+    createdAt: new Date().toISOString(),
+  };
+  await db.write(COLLECTIONS.CUSTOM_EXERCISES, [...customRecords(), record]);
+  return hydrateCustom(record);
+}
+
+export async function deleteCustomExercise(exerciseId) {
+  await db.write(COLLECTIONS.CUSTOM_EXERCISES, customRecords().filter((record) => record.id !== exerciseId));
+}
+
+/**
+ * Everything that may be performed in a planned slot, grouped for the swap
+ * sheet: the program's declared stand-ins, custom movements made for this slot
+ * (or any slot), and other program exercises that train the same muscles.
+ */
+export function getSwapOptions(exercise) {
+  const declared = getSubstitutions(exercise).map((option) => ({
+    id: option.id,
+    label: option.label ?? getExercise(option.id)?.name ?? option.id,
+    note: option.note ?? null,
+    comparableLoad: substitutionComparesLoad(option),
+    kind: 'declared',
+  }));
+  const declaredIds = new Set(declared.map((option) => option.id));
+
+  const custom = getCustomExercises()
+    .filter((item) => !declaredIds.has(item.id))
+    .sort((a, b) => Number(b.substituteFor === exercise.id) - Number(a.substituteFor === exercise.id))
+    .map((item) => ({
+      id: item.id,
+      label: item.name,
+      note: item.substituteFor === exercise.id ? 'Your custom swap for this slot' : 'Custom exercise',
+      comparableLoad: false,
+      kind: 'custom',
+    }));
+
+  const muscles = new Set(exercise.primaryMuscles ?? []);
+  const program = getAllExercises()
+    .filter((item) => item.id !== exercise.id && !declaredIds.has(item.id) && !isWarmupOnly(item))
+    .map((item) => ({ item, overlap: (item.primaryMuscles ?? []).filter((m) => muscles.has(m)).length }))
+    .filter(({ overlap }) => overlap > 0)
+    .sort((a, b) => b.overlap - a.overlap)
+    .map(({ item }) => ({
+      id: item.id,
+      label: item.name,
+      note: `From ${getExerciseDay(item.id)?.label ?? 'the program'} · uses its own history`,
+      comparableLoad: false,
+      kind: 'program',
+    }));
+
+  return { declared, custom, program };
 }
 
 /** The day an exercise belongs to. Null for a retired movement. */

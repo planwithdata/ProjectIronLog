@@ -107,6 +107,36 @@ function groupByMonth(sessions) {
     });
 }
 
+const FEEL_EMOJI = { 1: '😫', 2: '😕', 3: '🙂', 4: '💪', 5: '🔥' };
+const FEEL_LABEL = { 1: 'Awful', 2: 'Flat', 3: 'OK', 4: 'Good', 5: 'Great' };
+
+/** Session note and feel rating, editable after the fact. */
+function sessionNoteSection(session) {
+  const edit = async () => {
+    const { openFeelSheet } = await import('../../components/workout-tools.js');
+    await openFeelSheet(session.id);
+    refresh();
+  };
+  if (!session.notes && !session.rating) {
+    return el('button.btn.btn--ghost.btn--sm', {
+      type: 'button',
+      style: { paddingLeft: '0' },
+      on: { click: edit },
+    }, [icon('note', { className: 'btn__icon' }), el('span', { text: 'Add a session note' })]);
+  }
+  return el('section', {}, [
+    sectionHead('Session note', { action: 'Edit', onAction: edit }),
+    el('div.session-note', {}, [
+      session.rating
+        ? el('div.t-callout.t-semibold', { text: `${FEEL_EMOJI[session.rating]} Felt ${FEEL_LABEL[session.rating].toLowerCase()}` })
+        : null,
+      session.notes
+        ? el('p', { text: session.notes, style: { whiteSpace: 'pre-line', marginTop: session.rating ? 'var(--s-2)' : '0' } })
+        : null,
+    ]),
+  ]);
+}
+
 function sessionRow(session, units) {
   const day = programService.getDayById(session.dayId);
   const completion = sessionService.getSessionCompletion(session);
@@ -124,6 +154,8 @@ function sessionRow(session, units) {
           `Week ${session.week}`,
           session.isDeload ? 'deload' : null,
           `${trimNumber(displayWeight(volume, units), 0)} ${units}`,
+          session.rating ? FEEL_EMOJI[session.rating] : null,
+          session.notes || session.entries.some((entry) => entry.notes) ? '📝' : null,
         ].filter(Boolean).join(' · '),
       }),
     ]),
@@ -222,6 +254,8 @@ function detailView(sessionId) {
         foot: sessionService.getDurationSeconds(session) ? null : 'Not recorded or unreliable',
       }),
     ]),
+
+    sessionNoteSection(session),
 
     records.length
       ? el('section', {}, [
@@ -462,7 +496,7 @@ function entryCard(entry, units, sessionId) {
         }, [el('span', { text: 'Classify these sets' })])
       : null,
 
-    entry.notes ? el('p.t-caption.t-dim', { text: entry.notes, style: { marginTop: 'var(--s-2)' } }) : null,
+    entry.notes ? el('div.entry-note', {}, [icon('note', { size: 14 }), el('span', { text: entry.notes, style: { whiteSpace: 'pre-line' } })]) : null,
   ]);
 }
 

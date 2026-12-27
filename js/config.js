@@ -7,10 +7,10 @@
  */
 
 export const APP_NAME = 'Project IronLog';
-export const APP_VERSION = '1.9.5';
+export const APP_VERSION = '2.0.0';
 
 /** Session of the staged build plan that this code delivers. */
-export const BUILD_SESSION = 7;
+export const BUILD_SESSION = 8;
 
 /**
  * A one-off correction to where the next working weight is measured from.

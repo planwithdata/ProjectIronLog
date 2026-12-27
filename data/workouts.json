@@ -2044,7 +2044,15 @@
           "cues": [
             "Long strides, torso tall, knee tracking over the mid-foot."
           ],
-          "notes": ""
+          "notes": "",
+          "substitutions": [
+            {
+              "id": "smith-machine-lunge",
+              "label": "Smith machine lunge",
+              "comparableLoad": false,
+              "note": "When the dumbbells are taken or grip limits the set. Plates on the bar; keeps its own history."
+            }
+          ]
         },
         {
           "id": "seated-calf-raise",
@@ -2306,6 +2314,49 @@
         "Soft fixed elbows, squeeze at the middle."
       ],
       "notes": "Substitute for the low-to-high cable fly when the cable station is taken."
+    },
+    {
+      "_note": "Performed in place of a planned movement. Not prescribed anywhere and never appears in a day; it exists so a substituted entry has a name, a loading convention and a rep range of its own.",
+      "id": "smith-machine-lunge",
+      "substituteFor": "walking-lunges",
+      "name": "Smith Machine Lunge",
+      "equipment": "smith-machine",
+      "loadType": "total",
+      "loadEntry": "plates",
+      "intensityTechniquesAllowed": false,
+      "category": "compound",
+      "primaryMuscles": [
+        "Quads"
+      ],
+      "secondaryMuscles": [
+        "Glutes",
+        "Hamstrings"
+      ],
+      "sets": 3,
+      "reps": {
+        "min": 10,
+        "max": 10,
+        "perSide": true,
+        "label": "10/leg"
+      },
+      "rest": {
+        "seconds": 90,
+        "minSeconds": 90,
+        "maxSeconds": 90,
+        "label": "90 sec"
+      },
+      "progression": {
+        "mode": "weight",
+        "increment": {
+          "min": 2.5,
+          "max": 5
+        },
+        "label": "+2.5-5 kg"
+      },
+      "cues": [
+        "Split stance under the bar, front shin near vertical, drop the back knee straight down."
+      ],
+      "notes": "Substitute for dumbbell walking lunges. Stationary split squat/lunge on the Smith; plate load is not comparable to dumbbells, so it progresses on its own."
     }
   ]
 }
