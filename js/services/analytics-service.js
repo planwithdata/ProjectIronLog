@@ -5,7 +5,7 @@
  * knows where the data comes from and which window the user has selected.
  */
 
-import { today } from '../core/format.js';
+import { today, addDays } from '../core/format.js';
 import * as sessionService from './session-service.js';
 import * as programService from './program-service.js';
 import * as bodyService from './body-service.js';
@@ -14,7 +14,7 @@ import { normalizeEntry, entryVolume } from '../engine/set-model.js';
 import { explainBreak } from '../engine/context.js';
 import {
   rollingAverage, trendPerWeek, byWeek, fillWeeks, withinDays,
-  summarise, niceBounds, weekStart,
+  summarise, niceBounds, weekStart, weekLabel,
 } from '../engine/analytics.js';
 import {
   exerciseInsight, scorecard, driverMix, muscleProgress, meaningfulRecords,
@@ -477,37 +477,48 @@ export function volumeByMuscle(days = 90, endKey = today()) {
 /* --- Consistency -------------------------------------------------------- */
 
 /**
- * Weekly completion: sessions done over training days scheduled.
+ * Weekly completion: scheduled workouts done over workouts scheduled.
  *
- * The current week is reported against the days scheduled *so far*, matching
- * the Home page, so a Wednesday glance is not graded against Sunday.
+ * Two corrections over 1.x, both of which made a full week read as a poor one:
+ *
+ *   - Weeks are always whole. A "30 days" window starts mid-week; counting only
+ *     the sessions inside it but grading against all five slots showed a 5/5
+ *     week as 1/5 = 20%.
+ *   - Each week is judged by the same slot rule as the review and the streak
+ *     (`programService.getScheduleCompletion`), so a make-up trained a day or
+ *     two late still credits the week it belongs to, instead of no week.
+ *
+ * The in-flight week is graded against the slots due so far, and is omitted
+ * while nothing is due yet (a Monday rest day is not a 0% week).
  */
 export function consistencyByWeek(days = 90, endKey = today()) {
-  const scheduledPerWeek = programService.getTrainingDays().length;
-  if (!scheduledPerWeek) return [];
+  if (!programService.getTrainingDays().length) return [];
 
   const sessions = windowedSessions(days, endKey);
-  const currentWeek = weekStart(endKey);
+  if (!sessions.length) return [];
 
-  const weeks = byWeek(sessions.map((s) => ({ date: s.date, dayId: s.dayId })), (group) => {
-    const distinctDays = new Set(group.map((item) => item.dayId)).size;
-    return distinctDays;
-  });
+  const earliest = sessions.reduce((min, s) => (s.date < min ? s.date : min), sessions[0].date);
+  const firstMonday = weekStart(days ? addDays(endKey, -(days - 1)) : earliest);
+  const currentMonday = weekStart(endKey);
+  const all = sessionService.getCompletedSessions();
+  const weeks = [];
 
-  return fillWeeks(weeks).map((week) => {
-    // Only the in-flight week is prorated; past weeks are judged in full.
-    const denominator = week.date === currentWeek
-      ? Math.max(1, programService.getTrainingDays()
-          .filter((day) => day.weekday <= isoWeekdayOf(endKey)).length)
-      : scheduledPerWeek;
-
-    return {
-      ...week,
-      done: week.value,
-      scheduled: denominator,
-      value: Math.min(100, Math.round((week.value / denominator) * 100)),
-    };
-  });
+  for (let monday = firstMonday, guard = 0; monday <= currentMonday && guard < 530; monday = addDays(monday, 7), guard += 1) {
+    const sunday = addDays(monday, 6);
+    const weekEnd = sunday < endKey ? sunday : endKey;
+    const creditUntil = addDays(sunday, 6) < endKey ? addDays(sunday, 6) : endKey;
+    const { done, scheduled } = programService.getScheduleCompletion(monday, weekEnd, { creditUntil });
+    if (!scheduled) continue;   // before the program started, or nothing due yet
+    weeks.push({
+      date: monday,
+      label: weekLabel(monday),
+      count: all.filter((s) => s.date >= monday && s.date <= weekEnd).length,
+      done,
+      scheduled,
+      value: Math.min(100, Math.round((done / scheduled) * 100)),
+    });
+  }
+  return weeks;
 }
 
 /** Sessions completed inside the window. */

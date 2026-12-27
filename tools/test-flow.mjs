@@ -880,3 +880,35 @@ test('an unlogged open workout can adopt recovery, but performed sets cannot be 
   assert.equal(sessionService.getSessionById(session.id).plannedDeload, true);
   assert.equal(sessionService.getSessionById(session.id).isDeload, false);
 });
+
+/* --- Counting workouts over a period (2.0.1) ----------------------------- */
+
+test('a make-up trained the next Monday still completes its own week', async () => {
+  await freshDb('2026-08-06');
+  const one = (id) => ({ [id]: { weightKg: 40, reps: [8] } });
+  await logSession('tuesday-chest', '2026-08-11', one('incline-dumbbell-press'));
+  await logSession('wednesday-back-biceps', '2026-08-12', one('pull-ups'));
+  await logSession('thursday-legs', '2026-08-13', one('hack-squat'));
+  await logSession('saturday-upper', '2026-08-15', one('incline-smith-machine-press'));
+  // Sunday's workout, trained on Monday.
+  await logSession('sunday-posterior-chain', '2026-08-17', one('romanian-deadlift'));
+
+  // A review ending Sunday does not read Monday's log...
+  assert.equal(programService.getScheduleCompletion('2026-08-10', '2026-08-16').done, 4);
+  // ...but the weekly views credit the make-up to the week it belongs to.
+  assert.equal(programService.getScheduleCompletion('2026-08-10', '2026-08-16', { creditUntil: '2026-08-22' }).done, 5);
+  const week = analytics.consistencyByWeek(30, '2026-08-20').find((w) => w.date === '2026-08-10');
+  assert.equal(week.done, 5);
+  assert.equal(week.value, 100);
+  assert.equal(sessionService.getWeeklyStreak('2026-08-18'), 1);
+});
+
+test('a window that starts mid-week judges the whole week, not a clipped one', async () => {
+  // Same five sessions as above; a 5-day window starting Sunday 16 Aug used to
+  // count only Sunday's session against all five slots (20%).
+  const weeks = analytics.consistencyByWeek(5, '2026-08-20');
+  const week = weeks.find((w) => w.date === '2026-08-10');
+  assert.ok(week, 'the week the window starts in is included');
+  assert.equal(week.value, 100);
+  assert.equal(week.count, 4, 'sessions dated inside the week (the make-up was on Monday)');
+});

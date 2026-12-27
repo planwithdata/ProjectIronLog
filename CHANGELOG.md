@@ -4,6 +4,23 @@ All notable changes to Project IronLog. Follows [Semantic Versioning](https://se
 
 ---
 
+## [2.0.1] — 2026-12-28 — Workouts counted where they belong
+
+### Fixed
+- **Weekly consistency undercounted full weeks.** A range that starts mid-week
+  counted only the sessions inside it but graded them against all five slots
+  (the week of 23 Nov, 5 of 5 workouts done, read 1/5 = 20%). Weeks are now
+  always judged whole.
+- **A late make-up credited no week.** Sunday's workout trained on Monday was
+  ignored by Sunday's week (dated after it) and by Monday's week (its slot is
+  not there). Weekly consistency and the streak now credit it to its own week
+  (`getScheduleCompletion(..., { creditUntil })`); reviews still never read
+  past their end date.
+- **The review now says how many sessions you trained**, beside the scheduled
+  workouts covered, so a period with make-ups no longer reads as fewer workouts.
+
+---
+
 ## [2.0.0] — 2026-12-28 — Coach KPIs, any-exercise swaps, notes, headphone rest cues, new look
 
 Additive on the data side: two new collections (`customExercises`,

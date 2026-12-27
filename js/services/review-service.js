@@ -153,7 +153,14 @@ function bodyFatBundle(startKey, endKey) {
 }
 
 function adherenceBundle(startKey, endKey, days) {
-  return programService.getScheduleCompletion(startKey, endKey);
+  const completion = programService.getScheduleCompletion(startKey, endKey);
+  // Workouts actually trained in the period, by date. Can differ from `done`
+  // (slots covered): a make-up for last week's slot is trained here but
+  // credits last week. Shown alongside so the review never reads as
+  // "you only trained 6 times" when you trained 9.
+  const trained = sessionService.getCompletedSessions()
+    .filter((session) => session.date >= startKey && session.date <= endKey).length;
+  return { ...completion, trained };
 }
 
 /**

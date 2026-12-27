@@ -247,7 +247,7 @@ export function weekStart(key) {
 }
 
 /** "5 Aug" — a compact label for a week's Monday. */
-function weekLabel(mondayKey) {
+export function weekLabel(mondayKey) {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
                   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const date = parseDay(mondayKey);

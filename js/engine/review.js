@@ -173,7 +173,8 @@ function addAdherenceFinding(findings, { adherence }) {
   const percent = Math.round((adherence.done / adherence.scheduled) * 100);
 
   let tone = TONE.WATCH;
-  let text = `${adherence.done} of ${adherence.scheduled} scheduled sessions completed.`;
+  let text = `${adherence.done} of ${adherence.scheduled} scheduled workouts covered`
+    + (Number.isFinite(adherence.trained) ? ` (${adherence.trained} sessions trained in this period).` : '.');
 
   if (percent >= THRESHOLDS.adherenceGood) {
     tone = TONE.GOOD;
@@ -190,7 +191,9 @@ function addAdherenceFinding(findings, { adherence }) {
     label: 'Workout completion',
     tone,
     value: `${percent}%`,
-    detail: `${adherence.done}/${adherence.scheduled} sessions`,
+    detail: Number.isFinite(adherence.trained)
+      ? `${adherence.done}/${adherence.scheduled} scheduled · ${adherence.trained} trained`
+      : `${adherence.done}/${adherence.scheduled} sessions`,
     text,
   });
 }

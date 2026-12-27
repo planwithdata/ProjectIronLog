@@ -1465,7 +1465,10 @@ export function getWeeklyStreak(dayKey = today()) {
 
   for (let i = 0; i < 260; i += 1) {   // hard stop at five years
     const weekEnd = addDays(cursor, 6);
-    const completion = programService.getScheduleCompletion(cursor, weekEnd);
+    const completion = programService.getScheduleCompletion(cursor, weekEnd, {
+      // A make-up trained early the next week still belongs to this week.
+      creditUntil: addDays(weekEnd, 6) < dayKey ? addDays(weekEnd, 6) : dayKey,
+    });
     if (!completion.scheduled || completion.done !== completion.scheduled) break;
     streak += 1;
     cursor = addDays(cursor, -7);

@@ -202,7 +202,18 @@ export async function setDeloadPlan(action, dayKey = today(), endDate = addDays(
 }
 
 /** Count unique due occurrences, including moves across week boundaries. */
-export function getScheduleCompletion(start, end) {
+/**
+ * Scheduled workouts due in [start, end] and how many were done.
+ *
+ * Each session is paired with the one slot it belongs to (its stored
+ * schedule, or the nearest scheduled date for its day). `creditUntil` lets a
+ * late make-up performed after `end` still credit its slot inside the period:
+ * Sunday's workout trained on Monday belongs to Sunday's week. Without it that
+ * session counted for no week at all (its slot is outside the next week), which
+ * undercounted weekly consistency and broke streaks. Defaults to `end`, so a
+ * review never reads history from after its own end date.
+ */
+export function getScheduleCompletion(start, end, { creditUntil = end } = {}) {
   const profile = db.read(COLLECTIONS.PROFILE);
   const changes = getScheduleChanges();
   const due = new Map();
@@ -217,7 +228,7 @@ export function getScheduleCompletion(start, end) {
   for (const item of changes) add(item.dayId, item.scheduledDate, item.targetDate, item.status === 'skipped');
   const doneKeys = new Set();
   for (const session of db.read(COLLECTIONS.SESSIONS)) {
-    if (session.status !== 'completed' || session.date > end || !(session.entries ?? []).some((entry) => (entry.sets ?? []).some((set) => set.completed))) continue;
+    if (session.status !== 'completed' || session.date > creditUntil || !(session.entries ?? []).some((entry) => (entry.sets ?? []).some((set) => set.completed))) continue;
     if (session.schedule?.status === 'extra') continue;
     const date = session.schedule?.scheduledDate ?? getScheduleFit(session.dayId, session.date, false).scheduledDate;
     const key = `${session.dayId}:${date}`;
